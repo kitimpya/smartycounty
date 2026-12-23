@@ -1,0 +1,250 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createDatabase, startAuth, startServer, makePlayer, playMatch } from '../helpers/harness.js';
+
+let db, auth, app;
+beforeAll(async () => {
+  const made = await createDatabase();
+  db = made.db;
+  auth = await startAuth(db, 4101);
+  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base });
+});
+afterAll(async () => { await app?.stop(); auth?.close(); await db?.end(); });
+
+const player = (name, countyId, o) => makePlayer(app, auth, { name, countyId, ...o });
+const totals = async (p) => (await db.query('select * from player_statistics where profile_id = $1', [p.profileId])).rows[0];
+const county = async (id) => (await db.query('select * from county_statistics where county_id = $1', [id])).rows[0];
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+describe('ranked matches', () => {
+  let a, b, result;
+  it('matches two strangers, plays five questions and scores a win', async () => {
+    a = await player('Alpha', 19);
+    b = await player('Bravo', 47);
+    [result] = await playMatch(db, [a, b], [(i) => (i < 4 ? 'right' : 'wrong'), (i) => (i < 2 ? 'right' : 'blank')], async () => { a.queue(); b.queue(); });
+    const [pa, pb] = [result.players.find((p) => p.username === 'Alpha'), result.players.find((p) => p.username === 'Bravo')];
+    expect(pa).toMatchObject({ outcome: 'win', correct: 4, incorrect: 1, score: 12, bonus: 3, total: 15, streak: 1, bestStreak: 1 });
+    expect(pb).toMatchObject({ outcome: 'loss', correct: 2, incorrect: 0, unanswered: 3, score: 6, bonus: 0, total: 6, streak: 0 });
+    expect(await totals(a)).toMatchObject({ points: 15, matches: 1, wins: 1 });
+    expect(await totals(b)).toMatchObject({ points: 6, losses: 1 });
+    expect(await county(19)).toMatchObject({ points: 15 });
+    expect(await county(47)).toMatchObject({ points: 6 });
+  }, 150000);
+
+  it('gave both players the same questions at the same moment and hid the answers', () => {
+    const qa = a.log.filter((m) => m.t === 'question'), qb = b.log.filter((m) => m.t === 'question');
+    expect(qa).toHaveLength(5);
+    expect(qa).toEqual(qb);
+    qa.forEach((q) => { expect(q.options).toHaveLength(4); expect(Object.keys(q)).not.toContain('correct'); expect(JSON.stringify(q)).not.toMatch(/correct|explanation/i); });
+    expect(a.log.find((m) => m.t === 'countdown').startAt).toBe(b.log.find((m) => m.t === 'countdown').startAt);
+    // The reveal always comes after the question has closed.
+    a.log.filter((m) => m.t === 'reveal').forEach((r) => expect(a.log.indexOf(r)).toBeGreaterThan(a.log.findIndex((m) => m.t === 'question' && m.index === r.index)));
+  });
+
+  it('never counts a match twice', async () => {
+    await db.query('select private.finalize_match($1)', [result.matchId]);
+    await db.query('select private.finalize_match($1)', [result.matchId]);
+    expect(await totals(a)).toMatchObject({ points: 15, matches: 1 });
+    expect((await db.query('select count(*)::int n from scoring_events where match_id = $1', [result.matchId])).rows[0].n).toBe(2);
+  });
+
+  it('gives one point each for a draw, resets streaks and ignores repeat answers', async () => {
+    const dup = b.wait('question').then(async (m) => { for (let i = 0; i < 4; i++) b.send({ t: 'answer', index: m.index, choice: i }); });
+    const [r] = await playMatch(db, [a, b], [() => 'wrong', () => 'blank'], async () => { a.queue(); b.queue(); });
+    await dup;
+    const answers = (await db.query('select profile_id, count(*)::int n from match_answers x join match_questions q on q.id = x.match_question_id where q.match_id = $1 group by 1', [r.matchId])).rows;
+    expect(answers.map((x) => x.n)).toEqual([5, 5]);
+    const mine = r.players.find((p) => p.username === 'Alpha');
+    if (mine.outcome === 'draw') { expect(mine).toMatchObject({ bonus: 1, score: 0, streak: 0, bestStreak: 1 }); expect(await totals(a)).toMatchObject({ points: 16, draws: 1 }); }
+    else expect(r.players.find((p) => p.username === 'Bravo').score).toBe(3); // the first of the four repeats happened to be right, and counted once
+  }, 150000);
+
+  it('lets a player take their points back only through moderation', async () => {
+    const before = await totals(a);
+    await db.query('select private.void_match($1)', [result.matchId]);
+    expect((await totals(a)).points).toBe(before.points - 15);
+    expect((await county(19)).points).toBe(before.points - 15);
+    expect((await db.query("select best from player_streaks where profile_id = $1 and scope = 'overall'", [a.profileId])).rows[0].best).toBe(0);
+  });
+});
+
+describe('who can play whom', () => {
+  it('keeps the same county, other categories and other levels apart', async () => {
+    const [p, same, cat, lvl] = await Promise.all([player('SameOne', 1), player('SameTwo', 1), player('OtherCat', 2), player('OtherLvl', 3)]);
+    p.queue('science'); same.queue('science'); cat.queue('geography'); lvl.queue('science', 'advanced');
+    await pause(4500);
+    expect([p, same, cat, lvl].some((x) => x.log.some((m) => m.t === 'matched'))).toBe(false);
+    [p, same, cat, lvl].forEach((x) => x.ws.close());
+  });
+  it('stops at the daily limit', async () => {
+    await db.query("update private.game_config set value = '0' where key = 'daily_ranked_limit'");
+    await pause(31000);
+    const p = await player('Limited', 4);
+    p.queue();
+    expect((await p.wait('error')).code).toBe('limit');
+    await db.query("update private.game_config set value = '50' where key = 'daily_ranked_limit'");
+    await pause(31000);
+    p.ws.close();
+  }, 90000);
+});
+
+describe('lost connections', () => {
+  it('lets a player come back and carry on', async () => {
+    const [x, y] = await Promise.all([player('Dropper', 5), player('Stayer', 6)]);
+    const both = [x, y];
+    const play = playMatch(db, both, [() => 'right', () => 'wrong'], async () => { x.queue(); y.queue(); });
+    await x.wait('reveal', (m) => m.index === 0);
+    x.ws.close();
+    await y.wait('opponent_away');
+    await pause(1500);
+    const back = y.wait('opponent_back');
+    await x.connect();
+    await back;
+    const [r] = await play;
+    expect(r.players.find((p) => p.username === 'Dropper').outcome).toBe('win');
+    both.forEach((p) => p.ws.close());
+  }, 150000);
+
+  it('gives the win to the player who stayed, after 15 seconds', async () => {
+    const [x, y] = await Promise.all([player('Leaver', 7), player('Winner', 8)]);
+    const play = y.wait('result');
+    [x, y].forEach((p, i) => p.wait('question', (m) => m.index === 0).then(async (m) => { const { rows: [q] } = await db.query('select correct_index from match_questions where id = $1', [m.id]); p.send({ t: 'answer', index: 0, choice: q.correct_index }); }));
+    x.queue(); y.queue();
+    await x.wait('reveal');
+    const left = Date.now();
+    x.ws.close();
+    const r = await play;
+    expect(Date.now() - left).toBeGreaterThan(14500);
+    expect(r.players.find((p) => p.username === 'Winner')).toMatchObject({ outcome: 'win', bonus: 3 });
+    expect(r.players.find((p) => p.username === 'Leaver')).toMatchObject({ score: 3, bonus: 0, abandoned: true });
+    y.ws.close();
+  }, 90000);
+
+  it('cancels a match nobody properly started', async () => {
+    const [x, y] = await Promise.all([player('Early', 9), player('Early2', 10)]);
+    x.queue(); y.queue();
+    await y.wait('countdown');
+    x.send({ t: 'quit' });
+    await y.wait('cancelled');
+    expect((await totals(y)).points).toBe(0);
+    [x, y].forEach((p) => p.ws.close());
+  });
+});
+
+describe('friends and rematches', () => {
+  it('plays a private match and a rematch without touching the leaderboards', async () => {
+    const [x, y] = await Promise.all([player('Friend1', 11), player('Friend2', 11)]);
+    const { data } = await x.call('challenge', { method: 'POST', body: { category: 'geography', difficulty: 'standard' } });
+    const [r] = await playMatch(db, [x, y], [() => 'right', () => 'wrong'], async () => { x.send({ t: 'room', code: data.code }); await x.wait('room'); y.send({ t: 'room', code: data.code }); });
+    expect(r.mode).toBe('friend');
+    const [r2] = await playMatch(db, [x, y], [() => 'wrong', () => 'right'], async () => { x.send({ t: 'rematch' }); await y.wait('rematch_asked'); y.send({ t: 'rematch' }); });
+    expect(r2.mode).toBe('rematch');
+    expect(await totals(x)).toMatchObject({ points: 0, matches: 0 });
+    expect((await county(11)).points).toBe(0);
+    [x, y].forEach((p) => p.ws.close());
+  }, 200000);
+});
+
+describe('security', () => {
+  it('never opens an existing account from a pasted link', async () => {
+    const one = await player('Famous', 12), two = await player('Famous', 13);
+    expect(two.name).toBe('Famous_2');
+    expect(two.profileId).not.toBe(one.profileId);
+    const me = (await two.call('me')).data;
+    expect(me.profile.username).toBe('Famous_2');
+    expect(me.social[0].verified).toBe(false);
+    [one, two].forEach((p) => p.ws.close());
+  });
+  it('allows only one verified owner for a social account', async () => {
+    await db.query("update social_accounts set is_verified = true where profile_id = (select id from profiles where username = 'Famous')");
+    await expect(db.query("update social_accounts set is_verified = true where profile_id = (select id from profiles where username = 'Famous_2')")).rejects.toThrow(/social_accounts_verified_key/);
+  });
+  it('refuses forged tokens, other websites and visitors', async () => {
+    const forged = 'eyJhbGciOiJub25lIn0.' + Buffer.from('{"sub":"x"}').toString('base64url') + '.';
+    const r = await fetch(`${app.url}/api/me`, { headers: { authorization: `Bearer ${forged}` } });
+    expect(r.status).toBe(401);
+    const p = await player('Origin', 14);
+    p.ws.close();
+    await expect(p.connect({ origin: 'https://evil.example' })).rejects.toThrow(/403/);
+    expect((await p.call('admin/overview')).status).toBe(404);
+    expect((await p.call('admin/questions/export')).status).toBe(404);
+  });
+  it('shows a match review only to the people who played it', async () => {
+    const id = (await db.query("select id from matches where status = 'completed' limit 1")).rows[0].id;
+    const p = await player('Nosy', 15);
+    expect((await p.call(`match/${id}/review`)).status).toBe(404);
+    p.ws.close();
+  });
+  it('survives injection attempts', async () => {
+    const q = encodeURIComponent("'; drop table profiles; --");
+    expect((await fetch(`${app.url}/api/leaderboard/players?q=${q}&sort=${q}`)).status).toBe(200);
+    expect((await fetch(`${app.url}/api/leaderboard/players?scope=${q}`)).status).toBe(400);
+    expect((await fetch(`${app.url}/u/%3Cscript%3E`)).status).toBe(404);
+  });
+  it('gives browsers no direct access to private tables', async () => {
+    const c = await db.connect();
+    const denied = async (role, sql) => { await c.query('begin'); try { await c.query(`set local role ${role}`); await expect(c.query(sql)).rejects.toThrow(/permission denied/); } finally { await c.query('rollback'); } };
+    for (const role of ['anon', 'authenticated']) {
+      for (const t of ['questions', 'match_questions', 'match_answers', 'matches', 'scoring_events', 'active_sessions', 'player_reports', 'admin_audit_logs', 'private.question_answers', 'private.admins']) await denied(role, `select * from ${t}`);
+      await denied(role, 'update county_statistics set points = 999');
+      await denied(role, "select private.finalize_match(gen_random_uuid())");
+    }
+    await c.query('begin');
+    await c.query('set local role authenticated');
+    await c.query("select set_config('request.jwt.claim.sub', (select gen_random_uuid()::text), true)");
+    expect((await c.query('select * from profiles')).rows).toHaveLength(0);
+    await c.query('rollback');
+    c.release();
+  });
+});
+
+describe('admin and accounts', () => {
+  it('lets an admin import, export and moderate, and logs it', async () => {
+    const uid = await auth.newUser();
+    await db.query('insert into private.admins values ($1)', [uid]);
+    const token = await auth.sign(uid, { is_anonymous: false, email: 'admin@example.com' });
+    const call = async (path, body, method = body ? 'POST' : 'GET') => { const r = await fetch(`${app.url}/api/admin/${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, text: await r.text() }; };
+    const csv = 'category,difficulty,text,answer,wrong1,wrong2,wrong3,explanation\nscience,easy,"What, exactly, is ""ice""?",Frozen water,Steam,Sand,Glass,Water freezes at 0\n';
+    expect(JSON.parse((await call('questions/import', { format: 'csv', data: csv })).text)).toEqual({ added: 1, skipped: 0 });
+    expect(JSON.parse((await call('questions/import', { format: 'csv', data: csv })).text)).toEqual({ added: 0, skipped: 1 });
+    expect((await call('questions/import', { format: 'csv', data: 'category,difficulty,text,answer,wrong1,wrong2,wrong3\nscience,easy,Duplicate answers,A,A,B,C' })).status).toBe(400);
+    expect((await call('questions/export?format=csv')).text).toContain('"What, exactly, is ""ice""?"');
+    for (const v of ['overview', 'questions?q=ice', 'questions/generated?category=math', 'players', 'matches?show=all', 'reports', 'settings', 'audit']) expect((await call(v)).status, v).toBe(200);
+    const target = (await db.query("select id from profiles where username = 'Nosy'")).rows[0].id;
+    expect((await call(`players/${target}/status`, { status: 'suspended', reason: 'Testing' })).status).toBe(200);
+    expect((await db.query('select count(*)::int n from admin_audit_logs')).rows[0].n).toBeGreaterThan(2);
+    // An anonymous session is never an admin, even for a listed user.
+    const anon = await auth.sign(uid);
+    expect((await fetch(`${app.url}/api/admin/overview`, { headers: { authorization: `Bearer ${anon}` } })).status).toBe(404);
+  });
+  it('blocks a quick county change after a ranked match', async () => {
+    const id = (await db.query("select auth_user_id from profiles where username = 'Winner'")).rows[0].auth_user_id;
+    const r = await fetch(`${app.url}/api/me`, { method: 'PATCH', headers: { authorization: `Bearer ${await auth.sign(id)}`, 'content-type': 'application/json' }, body: '{"countyId":20}' });
+    expect(r.status).toBe(403);
+  });
+  it('deletes an account but keeps the county total', async () => {
+    const { auth_user_id: id } = (await db.query("select auth_user_id from profiles where username = 'Winner'")).rows[0];
+    const before = (await county(8)).points;
+    const r = await fetch(`${app.url}/api/me`, { method: 'DELETE', headers: { authorization: `Bearer ${await auth.sign(id)}` } });
+    expect(r.status).toBe(200);
+    expect((await db.query('select 1 from auth.users where id = $1', [id])).rowCount).toBe(0);
+    expect((await fetch(`${app.url}/api/player/Winner`)).status).toBe(404);
+    expect((await county(8)).points).toBe(before);
+  });
+});
+
+describe('pages for search engines and shared links', () => {
+  it('serves titles, previews, a sitemap and a picture', async () => {
+    const home = await (await fetch(app.url)).text();
+    expect(home).toContain("SmartyCounty — Kenya&#39;s Smartest County Quiz Game");
+    expect(home).not.toContain('postgres');
+    const { slug } = (await db.query("select s.slug from shareable_results s join matches m on m.id = s.match_id join profiles p on p.id = s.profile_id where m.status = 'completed' and p.status = 'active' limit 1")).rows[0];
+    const page = await (await fetch(`${app.url}/r/${slug}`)).text();
+    expect(page).toContain(`og:image" content="${app.url}/og/${slug}.png`);
+    const png = await fetch(`${app.url}/og/${slug}.png`);
+    expect(png.headers.get('content-type')).toBe('image/png');
+    expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(10000);
+    const map = await (await fetch(`${app.url}/sitemap.xml`)).text();
+    expect(map.match(/\/county\//g)).toHaveLength(47);
+    expect((await fetch(`${app.url}/nope`)).status).toBe(404);
+  });
+});

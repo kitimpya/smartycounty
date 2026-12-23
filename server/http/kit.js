@@ -1,0 +1,51 @@
+import { brotliCompress, gzip, constants } from 'node:zlib';
+import { promisify } from 'node:util';
+import { config } from '../config.js';
+
+const br = promisify(brotliCompress), gz = promisify(gzip);
+export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+export const fail = (status, message) => { throw new HttpError(status, message); };
+
+export async function squeeze(buf, accept = '', best = false) {
+  if (buf.length < 900) return { body: buf };
+  if (/\bbr\b/.test(accept)) return { body: await br(buf, { params: { [constants.BROTLI_PARAM_QUALITY]: best ? 11 : 4 } }), encoding: 'br' };
+  if (/\bgzip\b/.test(accept)) return { body: await gz(buf), encoding: 'gzip' };
+  return { body: buf };
+}
+
+export async function reply(req, res, status, content, headers = {}) {
+  const { body, encoding } = headers['content-type']?.startsWith('image/png') ? { body: content } : await squeeze(Buffer.from(content), req.headers['accept-encoding']);
+  if (res.writableEnded) return;
+  res.writeHead(status, { ...headers, vary: 'accept-encoding, origin', 'content-length': body.length, ...(encoding && { 'content-encoding': encoding }) });
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+export const json = (req, res, status, data, cache = 'no-store') =>
+  reply(req, res, status, JSON.stringify(data ?? { ok: true }), { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache });
+
+export async function readJson(req, limit = 20000) {
+  if (!/^application\/json/.test(req.headers['content-type'] ?? '')) fail(415, 'Send JSON.');
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) { size += c.length; if (size > limit) fail(413, 'That is too large.'); chunks.push(c); }
+  try {
+    const v = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+    if (!v || typeof v !== 'object') throw 0;
+    return v;
+  } catch { return fail(400, 'That request could not be read.'); }
+}
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const ws = config.publicUrl.replace(/^http/, 'ws');
+export const SECURITY = {
+  'content-security-policy': [
+    "default-src 'self'", "script-src 'self' https://challenges.cloudflare.com", 'frame-src https://challenges.cloudflare.com',
+    `connect-src 'self' ${ws} ${config.supabaseUrl}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '),
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'cross-origin-opener-policy': 'same-origin',
+  ...(config.publicUrl.startsWith('https') && { 'strict-transport-security': 'max-age=31536000' }),
+};

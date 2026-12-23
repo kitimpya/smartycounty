@@ -1,0 +1,260 @@
+import { html, render, $, $$, n, toast, dialog, confirmBox, reportBox } from '../lib/dom.js';
+import { api } from '../lib/net.js';
+import { live, listen, send, serverNow } from '../lib/live.js';
+import { state, prefs, loadMe } from '../lib/state.js';
+import { resultUrl, shareX, shareWhatsApp, cardDialog, makeCard } from '../lib/share.js';
+import { KEYS, sudokuGrid } from '../lib/question.js';
+import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
+import '../styles/play.css';
+
+let el, off, timers = [], match = null, result = null, want = null, phase = '', question = null, marks = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, Math.max(0, ms)));
+const every = (fn, ms) => timers.push(setInterval(fn, ms));
+const clear = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; };
+const me = () => match.players[match.you], them = () => match.players[1 - match.you];
+const go = async (...a) => (await import('../main.js')).go(...a);
+const enter = (name) => { clear(); phase = name; };
+
+/* ---- Finding a stranger ---- */
+function searching() {
+  enter('searching');
+  const since = Date.now();
+  render(el, html`<div class="narrow stage center"><div class="finding"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="13 10" stroke-linecap="round"/></svg><b id="wait">0:00</b></div>
+    <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. You will meet a real player from another county.</p>
+    <p class="muted" id="hint"></p>
+    <div class="stack"><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
+  every(() => { const s = Math.floor((Date.now() - since) / 1000); $('#wait').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
+  later(() => { $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. Nobody has picked this category and level yet.` : 'Nobody else is online right now. Keep waiting, or share the site to bring in a rival.'; }, 12000);
+}
+
+/* ---- Matched and countdown ---- */
+const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`);
+function versus(extra) {
+  render(el, html`<div class="narrow stage center" style="width:min(760px,100% - 28px)"><p class="muted">${categoryById(match.category).name} ${badge()}</p>
+    <div class="versus"><div class="patch"><strong>${me().username}</strong><span class="muted">${me().county}</span></div><em>vs</em><div class="patch"><strong>${them().username}</strong><span class="muted">${them().county}</span></div></div>${extra}</div>`);
+}
+function countdown(startAt) {
+  enter('countdown');
+  versus(html`<div class="count" id="count" role="timer" aria-live="assertive"></div><p class="muted">Get ready</p>`);
+  const show = (s) => { const c = $('#count'); if (!c) return; c.textContent = s; c.classList.remove('tick'); void c.offsetWidth; c.classList.add('tick'); };
+  const left = startAt - serverNow();
+  for (const s of [4, 3, 2, 1, 0]) if (left - s * 1000 > -900) later(() => show(s), left - s * 1000);
+  later(() => show('GO!'), left + 350);
+}
+
+/* ---- Battle ---- */
+const side = (p, i) => html`<div class="side"><span class="name">${p.username}</span><span class="county">${p.county}</span><div class="score" id="score-${i}">${p.score}</div><div class="state" id="state-${i}"></div></div>`;
+const pips = () => html`${[0, 1, 2, 3, 4].map((i) => html`<i class="${marks[i] ?? (i === question.index ? 'on' : '')}"></i>`)}`;
+
+function ask(q) {
+  enter('question');
+  question = q;
+  question.mine = null;
+  document.activeElement?.blur?.();
+  render(el, html`<div class="battle stage"><div class="sides">${side(me(), 0)}
+      <div class="mid"><span>${categoryById(match.category).name}</span><span class="secs" id="secs" role="timer"></span><span>Question ${q.index + 1} of ${q.total}</span><div class="pips" id="pips">${pips()}</div></div>${side(them(), 1)}</div>
+    <div class="timer"><i id="bar"></i></div>
+    <h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}
+    <div class="answers" id="answers">${q.options.map((o, i) => html`<button type="button" class="answer" data-act="answer" data-i="${i}"><span class="key">${KEYS[i]}</span><span>${o}</span></button>`)}</div>
+    <div class="after" id="after" aria-live="polite"></div>
+    <div class="react" aria-label="Quick messages">${REACTIONS.slice(0, 7).map((r, i) => html`<button type="button" data-act="react" data-i="${i}">${r}</button>`)}</div>
+    <button type="button" class="quit" data-act="quit">Leave match</button></div>`);
+  if (!q.resumed) scrollTo(0, 0);
+  const total = q.closesAt - q.opensAt, left = Math.max(0, q.closesAt - serverNow());
+  const bar = $('#bar');
+  bar.animate([{ transform: `scaleX(${Math.min(1, left / total)})` }, { transform: 'scaleX(0)' }], { duration: left, fill: 'forwards' });
+  const tick = () => { const s = Math.max(0, Math.ceil((q.closesAt - serverNow()) / 1000)); const e = $('#secs'); if (e) { e.textContent = s; e.classList.toggle('low', s <= 5); } };
+  tick();
+  every(tick, 200);
+  away();
+}
+function away() { if (phase === 'question' && them().away) status(1, 'Reconnecting'); }
+const status = (i, text) => { const s = $(`#state-${i}`); if (s) s.textContent = text; };
+
+function locked(choice) {
+  question.mine = choice;
+  $$('.answer').forEach((b, i) => { b.disabled = true; b.classList.toggle('mine', i === choice); });
+  $('#answers')?.classList.add('locked');
+  status(0, 'Locked in');
+}
+function reveal(m) {
+  if (!question || m.index !== question.index) return;
+  clear();
+  phase = 'reveal';
+  $('#bar')?.getAnimations().forEach((a) => a.pause());
+  const my = m.picks[match.you], their = m.picks[1 - match.you];
+  match.players.forEach((p, i) => { p.score = m.scores[i]; });
+  marks[m.index] = my.correct ? 'right' : 'wrong';
+  $('#answers')?.classList.add('shown');
+  $$('.answer').forEach((b, i) => {
+    b.disabled = true;
+    b.classList.remove('mine');
+    b.classList.toggle('right', i === m.correct);
+    b.classList.toggle('wrong', i !== m.correct && (my.choice === i || their.choice === i));
+    const who = [my.choice === i && 'You', their.choice === i && them().username.slice(0, 14)].filter(Boolean);
+    if (who.length) b.insertAdjacentHTML('beforeend', String(html`<span class="who">${who.join(', ')}</span>`));
+  });
+  $('#score-0').textContent = me().score;
+  $('#score-1').textContent = them().score;
+  render($('#pips'), pips());
+  render($('#after'), html`<b class="${my.correct ? 'plus' : ''}">${my.correct ? `Correct. +${my.points} points` : my.choice === null ? 'Time is up. 0 points' : 'Not this time. 0 points'}</b><p class="muted">${m.explanation}</p>`);
+}
+
+/* ---- Result ---- */
+const shareText = () => {
+  const r = result.players[result.you], o = result.players[1 - result.you];
+  if (result.mode === 'ranked' && r.outcome === 'win' && r.streak >= 3) return `I just won ${r.streak} consecutive matches on SmartyCounty representing ${r.county}! Who can beat me? Challenge your county today. #SmartyCounty`;
+  if (r.outcome === 'win') return `I just beat ${o.county} ${r.score}–${o.score} on SmartyCounty representing ${r.county}! Who can beat me? #SmartyCounty`;
+  return `I just played for ${r.county} on SmartyCounty and scored ${r.score} points. Can your county do better? #SmartyCounty`;
+};
+function finished() {
+  enter('result');
+  history.replaceState(null, '', '/play');
+  const r = result.players[result.you], o = result.players[1 - result.you], ranked = result.mode === 'ranked';
+  const line = (k, v, c = '') => html`<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`;
+  const why = o.abandoned ? `${o.username} left the match.` : r.abandoned ? 'You left the match.' : '';
+  render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
+    <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
+    <div class="hem"><div class="inner final"><div><div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted">${r.county}</span></div><span class="muted">to</span><div><div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted">${o.county}</span></div></div></div>
+    ${r.achievements.length ? html`<div class="badges" style="justify-content:center">${r.achievements.map((a) => html`<div class="badge">${a}<small>New achievement</small></div>`)}</div>` : ''}
+    <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
+      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
+    <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button>
+      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>Request Rematch</button><button class="btn" data-act="switch">Change Category</button>
+      <button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
+      <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>
+      <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="reportPlayer">Report Player</button></div></div>
+    <div id="review"></div></div>`);
+  scrollTo(0, 0);
+}
+const rematchButton = (text, disabled) => { const b = $('#rematch'); if (b) { b.textContent = text; b.disabled = disabled; } };
+
+async function chooseCategory() {
+  const r = await dialog(html`<form class="stack"><h2>Change category</h2><div class="field"><label for="c">Category</label><select class="input" id="c" name="category">${CATEGORIES.map((c) => html`<option value="${c.id}" ${c.id === (want?.category ?? prefs.category) ? html`selected` : ''}>${c.name}</option>`)}</select></div>
+    <div class="field"><label for="d">Difficulty</label><select class="input" id="d" name="difficulty"><option value="standard">Standard</option><option value="advanced" ${(want?.difficulty ?? prefs.difficulty) === 'advanced' ? html`selected` : ''}>Advanced</option></select></div>
+    <div class="row"><button class="btn primary">Find a stranger</button><button type="button" class="btn" data-close>Cancel</button></div></form>`);
+  if (!r) return;
+  if (!['searching', 'result', 'stopped'].includes(phase)) return; // a match arrived while choosing
+  prefs.category = r.category;
+  prefs.difficulty = r.difficulty;
+  search(r);
+}
+function search(w) {
+  want = { category: w.category, difficulty: w.difficulty };
+  match = result = null;
+  history.replaceState(null, '', `/play?category=${want.category}&level=${want.difficulty}`);
+  searching();
+  if (live.ready) send({ t: 'queue', ...want });
+}
+function stopped(title, text) {
+  enter('stopped');
+  render(el, html`<div class="narrow stage center"><h1>${title}</h1><p class="muted">${text}</p><div class="stack">${want ? html`<button class="btn primary wide" data-act="again">Find another stranger</button>` : ''}<a class="btn wide" href="/">Go to the home page</a></div></div>`);
+}
+
+function onMessage(m) {
+  switch (m.t) {
+    case 'state':
+      if (m.busy) return;
+      if (want && ['searching', 'question', 'countdown', 'reveal', 'matched'].includes(phase)) {
+        if (phase === 'searching') send({ t: 'queue', ...want }); else stopped('That match has ended', 'The connection was lost for too long.');
+      } else if (!want && !result) later(() => { if (!match && !result) go('/', { replace: true }); }, 700);
+      return;
+    case 'matched':
+      // Coming back to a match in progress keeps the scores and progress already on screen.
+      if (match?.matchId !== m.matchId) { marks = []; result = null; }
+      match = m;
+      if (m.mode !== 'ranked') want = null;
+      if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : 'You are both here'}</p>`); }
+      send({ t: 'im_ready' });
+      return;
+    case 'countdown': return countdown(m.startAt);
+    case 'question': return ask(m);
+    case 'locked': return m.index === question?.index ? locked(m.choice) : undefined;
+    case 'opponent_answered': return status(1, 'Answered');
+    case 'reveal': return reveal(m);
+    case 'opponent_away': if (match) { them().away = true; status(1, 'Reconnecting'); toast(`${them().username} lost connection. They have 15 seconds to come back.`); } return;
+    case 'opponent_back': if (match) { them().away = false; status(1, 'Back'); } return;
+    case 'reaction': {
+      const s = $('#state-1');
+      if (s) { render(s, html`<span class="bubble">${REACTIONS[m.i]}</span>`); setTimeout(() => { if (s.isConnected) s.textContent = ''; }, 2500); }
+      return;
+    }
+    case 'result':
+      result = m;
+      if (!want && m.mode === 'ranked') want = { category: m.category, difficulty: m.difficulty };
+      loadMe(true).catch(() => {});
+      return finished();
+    case 'cancelled':
+      if (/not ready/.test(m.reason) && want) { match = null; toast(`${m.reason} Looking for someone else.`); return searching(); }
+      return stopped('The match was called off', `${m.reason} No points were counted.`);
+    case 'rematch_asked': rematchButton('Accept Rematch', false); return toast(`${m.username} wants a rematch.`, { label: 'Accept', run: () => send({ t: 'rematch' }) });
+    case 'rematch_waiting': return rematchButton('Waiting for a reply', true);
+    case 'rematch_off': return rematchButton('Rematch not available', true);
+    case 'closed': if (['question', 'countdown', 'reveal', 'searching'].includes(phase)) { status(0, 'Reconnecting'); toast('Connection lost. Reconnecting.'); } return;
+    case 'error':
+      if (m.code === 'auth') return go('/join?next=play', { replace: true });
+      if (m.code === 'busy') return;
+      return stopped('You cannot play right now', m.message);
+    default:
+  }
+}
+
+export default {
+  title: 'Play',
+  async render(root, _, q) {
+    el = root;
+    match = result = question = want = null;
+    marks = [];
+    if (categoryById(q.get('category'))) want = { category: q.get('category'), difficulty: DIFFICULTIES.includes(q.get('level')) ? q.get('level') : 'standard' };
+    if (want) searching(); else { enter('waiting'); render(el, html`<div class="narrow stage center"><p class="muted" role="status">Getting your match</p></div>`); }
+    off?.();
+    off = listen(onMessage);
+    await loadMe();
+    if (!state.me?.profile) return go(`/join?next=${want ? 'play' : ''}`, { replace: true });
+    if (!live.ready || phase !== 'searching' && phase !== 'waiting') return undefined;
+    // Already connected: join the queue, or ask the server to send the match again.
+    if (want) send({ t: 'queue', ...want }); else send({ t: 'where' });
+    return undefined;
+  },
+  leave() {
+    if (phase === 'searching') send({ t: 'leave_queue' });
+    if (['countdown', 'question', 'reveal', 'matched'].includes(phase)) send({ t: 'quit' });
+    if (phase === 'result') send({ t: 'move_on' });
+    off?.();
+    off = null;
+    clear();
+    phase = '';
+  },
+  actions: {
+    cancel: () => go('/'),
+    switch: chooseCategory,
+    again: () => search(want ?? prefs),
+    answer(b) { const i = Number(b.dataset.i); if (phase !== 'question' || question.mine !== null) return; if (send({ t: 'answer', index: question.index, choice: i })) locked(i); else toast('You are offline. Reconnecting.'); },
+    react(b) { send({ t: 'react', i: Number(b.dataset.i) }); status(0, b.textContent); },
+    async quit() { if (await confirmBox('Leave this match?', 'Your opponent wins. You keep the points for the questions you have finished, but your streak ends.', 'Leave match', true)) send({ t: 'quit' }); },
+    rematch: () => send({ t: 'rematch' }),
+    x: () => shareX(shareText(), resultUrl(result.slug)),
+    wa: () => shareWhatsApp(shareText(), resultUrl(result.slug)),
+    card: () => cardDialog(async () => { const r = await api(`result/${result.slug}`); return r; }),
+    streakCard: () => cardDialog(makeCard('streak')),
+    async review() {
+      const rows = await api(`match/${result.matchId}/review`);
+      render($('#review'), html`<div class="patch"><h2>Your answers</h2><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.position + 1}. ${q.text}</h3>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}<p>Correct answer: <b class="up">${q.options[q.correct]}</b></p>${q.choice === q.correct ? '' : html`<p>You chose: <b class="down">${q.choice === null ? 'nothing' : q.options[q.choice]}</b></p>`}<p class="muted">${q.explanation}</p><div><button class="text-link small-text" data-act="reportQuestion" data-id="${q.id}">Report Question</button></div></li>`)}</ol></div>`);
+      $('#review').scrollIntoView({ behavior: 'smooth' });
+    },
+    async reportQuestion(b) {
+      const r = await reportBox('Report this question', REPORT_QUESTION_REASONS);
+      if (!r) return;
+      await api('report/question', { method: 'POST', body: { questionId: b.dataset.id, reason: r.reason, details: r.details } });
+      b.disabled = true;
+      toast('Thank you. We will check that question.');
+    },
+    async reportPlayer() {
+      const o = result.players[1 - result.you];
+      const r = await reportBox(`Report ${o.username}`, REPORT_PLAYER_REASONS);
+      if (!r) return;
+      await api('report/player', { method: 'POST', body: { username: o.username, matchId: result.matchId, reason: r.reason, details: r.details } });
+      toast('Thank you. A moderator will look at this.');
+    },
+  },
+};

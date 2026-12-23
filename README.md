@@ -1,1 +1,91 @@
-# smartycounty
+# SmartyCounty
+
+47 Counties. One Champion. Two strangers from different Kenyan counties answer the same five questions, and every correct answer earns points for their county.
+
+One Node.js server does everything: it serves the website, runs the matches over WebSockets and talks to Supabase. The website is plain JavaScript, about 10 KB on first load, with no framework.
+
+## Put it online
+
+You need the Supabase project and somewhere that runs Docker or Node 22 continuously (HCode, Render, Railway, Fly.io or a VPS). Vercel and Cloudflare Pages alone will not work, because matches need a server that stays running.
+
+1. **Turn on guest sign-in.** Supabase > Authentication > Sign In / Providers > *Allow anonymous sign-ins*. Nobody can create a profile until this is on.
+2. **Raise the sign-up limit.** Supabase > Authentication > Rate Limits > *Anonymous sign-ins*. The default is low per IP address, and many Kenyan phones share one address.
+3. **Set your address.** Supabase > Authentication > URL Configuration. Put your website address in *Site URL* and add `https://your-domain/me` to *Redirect URLs*. Email sign-in links need this.
+4. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
+5. **Set the environment variables** below.
+6. **Run one copy only.** The matchmaking queue and live matches are held in memory, so two copies would be two separate games.
+
+| Variable | Needed | What it is |
+|---|---|---|
+| `DATABASE_URL` | Yes | Supabase > Connect > *Session pooler* address, with your database password. Secret. |
+| `SUPABASE_URL` | Yes | `https://hiveghvmqjwznxuenuic.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | Yes | See `.env.example`. Safe to publish. |
+| `PUBLIC_URL` | Yes | The address people type, such as `https://smartycounty.co.ke`. Live play fails if it is wrong. |
+| `HASH_SECRET` | Yes | Any long random text. Scrambles IP addresses. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Before launch | Free human check from Cloudflare. Without them, scripts can create profiles. |
+| `TRUST_PROXY` | Sometimes | 1 for most hosts. 2 if Cloudflare also sits in front. |
+| `DATABASE_CA_CERT` | Optional | Supabase's certificate, so the server also checks it is talking to the right database. |
+| `ALLOWED_ORIGINS` | Optional | Other website addresses allowed to connect. |
+
+## Make yourself an admin
+
+1. Create a profile on the site, link your email under My Stats, and open the link Supabase sends you.
+2. Run `npm run admin:grant -- you@example.com`, or this in the Supabase SQL editor:
+
+```sql
+insert into private.admins (auth_user_id)
+select id from auth.users where email = 'you@example.com' and not is_anonymous;
+```
+
+3. Reload My Stats and choose **Admin**.
+
+## Questions
+
+**The question bank is not in this repository.** The repository is public and the bank contains the answers. It lives in Supabase. Use Admin > Questions to back it up, add to it or import a file.
+
+- Maths, Sudoku, word puzzles, capitals, elements, physics and binary questions are made fresh for each match. The answer is calculated or comes from reference data (`server/questions`).
+- Everything else comes from the bank. New questions start as *Needs review*, and only a person can mark one *Verified*.
+- Unreviewed questions are used in matches until you turn off *Use pending questions* in Admin > Settings.
+
+CSV columns: `category,difficulty,text,answer,wrong1,wrong2,wrong3,explanation,seconds,source`. Categories are `general`, `math`, `technology`, `science` and `geography`. Difficulties are `easy`, `medium`, `hard` and `expert`. Easy and medium appear in Standard matches, hard and expert in Advanced.
+
+## Work on it
+
+```bash
+npm install
+cp .env.example .env    # then fill it in
+npm run dev             # http://localhost:5173
+```
+
+`npm run db:migrate` applies new files from `supabase/migrations`. `npm run db:seed -- file.jsonl` loads questions.
+
+### Tests
+
+The tests start the real server against a throwaway local Postgres. They never touch Supabase.
+
+```bash
+export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres
+npm test                # rules, generators, scoring, reconnection, security (about 5 minutes)
+npx playwright install chromium
+npm run test:e2e        # two real browsers play a match
+```
+
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `shared` | Rules used by both sides: counties, categories, points, social links |
+| `server/game` | Connections, matchmaking and the match itself |
+| `server/questions` | Question generators and selection |
+| `server/http` | API, admin API, search engine pages and preview pictures |
+| `src` | The website |
+| `supabase/migrations` | Tables, scoring functions and access rules |
+
+## How cheating is kept out
+
+- Answers never reach a browser until the question has closed. The server keeps the clock and marks the answers.
+- Points are awarded by one database function that can only score a match once.
+- Browsers have read-only access to public totals and their own rows. Every other table is closed to them.
+- Pasting a social link never opens an existing profile. Only one player can be verified for each social account.
+- Very fast or machine-like answers and shared devices are flagged for an admin to look at. Nothing is punished automatically.
+- There are daily limits on ranked matches and on meeting the same opponent. Friend matches and rematches never count.

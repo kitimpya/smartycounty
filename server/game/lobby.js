@@ -1,0 +1,163 @@
+// Matchmaking, friend rooms, rematches and quick reactions.
+import { db, one, gameConfig } from '../db.js';
+import { allow } from '../auth.js';
+import { on, onPresence, players, send, sendTo } from './hub.js';
+import { Match, byPlayer } from './match.js';
+import { categoryById, DIFFICULTIES, REACTIONS } from '../../shared/game.js';
+import { randomBytes } from 'node:crypto';
+
+export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt, avoid }
+const rooms = new Map();        // challenge code -> profile id waiting inside
+
+const NAIROBI_DAY = "date_trunc('day', now() at time zone 'Africa/Nairobi') at time zone 'Africa/Nairobi'";
+const problem = (p, code, message) => send(p, { t: 'error', code, message });
+
+export function leaveQueue(id) {
+  if (!queue.delete(id)) return;
+  db.query('delete from matchmaking_queue where profile_id = $1', [id]).catch(() => {});
+}
+const leaveRooms = (id) => { for (const [code, who] of rooms) if (who === id) rooms.delete(code); };
+
+// Returns false if the player is still in a battle.
+function free(p) {
+  const m = byPlayer.get(p.profile.id);
+  if (m && !m.moveOn(p.profile.id)) { problem(p, 'busy', 'You are already in a match.'); return false; }
+  return true;
+}
+
+async function eligible(p) {
+  const profile = await one(
+    `select id, username, county_id, status, status_reason, queue_blocked_until from profiles where id = $1`, [p.profile.id]);
+  if (!profile || profile.status !== 'active') { problem(p, 'blocked', 'Your account cannot play right now. Open My Stats to see why or to appeal.'); return false; }
+  Object.assign(p.profile, profile);
+  return true;
+}
+
+async function join(p, msg) {
+  const { category, difficulty } = msg;
+  if (!categoryById(category) || !DIFFICULTIES.includes(difficulty)) return problem(p, 'bad', 'Choose a category and a level.');
+  if (!allow(`queue:${p.profile.id}`, 20, 60)) return problem(p, 'slow', 'You are doing that too quickly. Wait a moment.');
+  if (!free(p) || !(await eligible(p))) return;
+  const cfg = await gameConfig();
+  if (cfg.matchmaking_open === false) return problem(p, 'closed', 'Matches are paused for maintenance. Please come back soon.');
+  if (p.profile.queue_blocked_until > new Date()) {
+    const mins = Math.ceil((p.profile.queue_blocked_until - Date.now()) / 60000);
+    return problem(p, 'blocked', `You left several matches early. You can play again in ${mins} minute${mins === 1 ? '' : 's'}.`);
+  }
+  const { n } = await one(
+    `select count(*)::int as n from match_players mp join matches m on m.id = mp.match_id
+     where mp.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and mp.created_at >= ${NAIROBI_DAY}`, [p.profile.id]);
+  if (n >= cfg.daily_ranked_limit) return problem(p, 'limit', `You have played ${n} ranked matches today. That is the daily limit. You can still challenge friends.`);
+  const cat = await one('select is_active from categories where id = $1', [category]);
+  if (!cat?.is_active) return problem(p, 'closed', 'That category is closed for now. Choose another one.');
+  if (players.get(p.profile.id) !== p) return; // left while we were checking
+
+  leaveRooms(p.profile.id);
+  queue.delete(p.profile.id);
+  const entry = { player: p, categoryId: category, difficulty, joinedAt: Date.now() };
+  queue.set(p.profile.id, entry);
+  send(p, { t: 'searching', category, difficulty });
+  await seek(entry);
+  if (queue.get(p.profile.id) === entry) {
+    db.query(`insert into matchmaking_queue (profile_id, county_id, category_id, difficulty) values ($1,$2,$3,$4)
+      on conflict (profile_id) do update set category_id = $3, difficulty = $4, county_id = $2, joined_at = now()`,
+    [p.profile.id, p.profile.county_id, category, difficulty])
+      .then(() => { if (!queue.has(p.profile.id)) return db.query('delete from matchmaking_queue where profile_id = $1', [p.profile.id]); })
+      .catch(() => {});
+  }
+}
+
+const suits = (a, b) => a !== b && a.categoryId === b.categoryId && a.difficulty === b.difficulty
+  && a.player.profile.county_id !== b.player.profile.county_id;
+
+async function seek(entry) {
+  const id = entry.player.profile.id;
+  const cfg = await gameConfig();
+  // Longest wait first. Map keeps the order in which players joined.
+  for (const other of [...queue.values()]) {
+    if (!suits(entry, other)) continue;
+    const { n } = await one(
+      `select count(*)::int as n from match_players a join match_players b on b.match_id = a.match_id and b.profile_id = $2
+       join matches m on m.id = a.match_id
+       where a.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and a.created_at >= ${NAIROBI_DAY}`, [id, other.player.profile.id]);
+    if (n >= cfg.same_pair_daily_limit) continue;
+    // Both must still be waiting after that check.
+    if (queue.get(id) !== entry) return;
+    if (queue.get(other.player.profile.id) !== other) continue;
+    leaveQueue(id);
+    leaveQueue(other.player.profile.id);
+    const again = (ids) => ids.forEach((x) => { const p = players.get(x); if (p) join(p, { category: entry.categoryId, difficulty: entry.difficulty }).catch(() => {}); });
+    new Match({ players: [other.player, entry.player], categoryId: entry.categoryId, difficulty: entry.difficulty, mode: 'ranked', onUnready: again }).prepare();
+    return;
+  }
+}
+
+// Friend rooms -------------------------------------------------------------
+export async function createChallenge(profileId, { category, difficulty, opponent }) {
+  const code = randomBytes(6).toString('base64url').replace(/[-_]/g, 'x');
+  let opponentId = null;
+  if (opponent) opponentId = (await one("select id from profiles where lower(username) = lower($1) and status = 'active'", [opponent]))?.id ?? null;
+  if (opponentId === profileId) opponentId = null;
+  await db.query('insert into friend_challenges (code, creator_id, opponent_id, category_id, difficulty) values ($1,$2,$3,$4,$5)', [code, profileId, opponentId, category, difficulty]);
+  if (opponentId) {
+    const me = await one('select username from profiles where id = $1', [profileId]);
+    sendTo(opponentId, { t: 'invited', code, from: me.username, category, difficulty });
+  }
+  return { code, delivered: !!opponentId && players.has(opponentId) };
+}
+
+async function enterRoom(p, { code }) {
+  if (typeof code !== 'string' || !allow(`room:${p.profile.id}`, 30, 60)) return;
+  if (!free(p) || !(await eligible(p))) return;
+  const c = await one("select * from friend_challenges where code = $1 and status = 'open' and expires_at > now()", [code]);
+  if (!c) return problem(p, 'gone', 'This challenge has ended. Start a new one.');
+  if (c.opponent_id && ![c.creator_id, c.opponent_id].includes(p.profile.id)) return problem(p, 'gone', 'This challenge is for someone else.');
+  leaveQueue(p.profile.id);
+  const waiting = rooms.get(code), host = waiting && players.get(waiting);
+  if (!host || waiting === p.profile.id) {
+    rooms.set(code, p.profile.id);
+    return send(p, { t: 'room', code, category: c.category_id, difficulty: c.difficulty });
+  }
+  rooms.delete(code);
+  const m = new Match({ players: [host, p], categoryId: c.category_id, difficulty: c.difficulty, mode: 'friend' });
+  await m.prepare();
+  if (m.id) await db.query("update friend_challenges set status = 'played', match_id = $2 where id = $1", [c.id, m.id]);
+}
+
+on('queue', join);
+on('leave_queue', (p) => { leaveQueue(p.profile.id); leaveRooms(p.profile.id); send(p, { t: 'left_queue' }); });
+on('room', enterRoom);
+on('im_ready', (p) => byPlayer.get(p.profile.id)?.ready(p.profile.id));
+on('answer', (p, m) => byPlayer.get(p.profile.id)?.answer(p.profile.id, m.index, m.choice));
+on('quit', (p) => byPlayer.get(p.profile.id)?.quit(p.profile.id));
+on('move_on', (p) => byPlayer.get(p.profile.id)?.moveOn(p.profile.id));
+on('rematch', (p) => {
+  const m = byPlayer.get(p.profile.id);
+  if (!m) return send(p, { t: 'rematch_off' });
+  m.wantRematch(p.profile.id, (pair, old) => new Match({ players: pair, categoryId: old.categoryId, difficulty: old.difficulty, mode: 'rematch' }).prepare());
+});
+on('react', (p, { i }) => {
+  const m = byPlayer.get(p.profile.id);
+  if (!m || !REACTIONS[i] || !allow(`react:${p.profile.id}`, 6, 10)) return;
+  sendTo(m.other(m.seat(p.profile.id)).id, { t: 'reaction', i });
+});
+on('refresh_profile', async (p) => {
+  const fresh = await one('select id, username, county_id, status, queue_blocked_until from profiles where id = $1', [p.profile.id]);
+  if (fresh) Object.assign(p.profile, fresh);
+});
+
+// Tells a player whether they are in a match and, if so, brings their screen up to date.
+function catchUp(p) {
+  const m = byPlayer.get(p.profile.id);
+  send(p, { t: 'state', busy: !!m && m.state !== 'finished' });
+  m?.returned(p.profile.id);
+}
+on('where', catchUp);
+
+onPresence(
+  catchUp,
+  (p) => { leaveQueue(p.profile.id); leaveRooms(p.profile.id); byPlayer.get(p.profile.id)?.left(p.profile.id); },
+);
+
+// A second look for anyone still waiting, in case two players arrived at the same moment.
+setInterval(() => { for (const e of [...queue.values()]) if (queue.get(e.player.profile.id) === e && Date.now() - e.joinedAt > 1500) seek(e).catch(() => {}); }, 3000).unref();

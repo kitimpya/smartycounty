@@ -1,0 +1,112 @@
+import { html, render, $, $$, toast, store } from './lib/dom.js';
+import { takeSessionFromUrl } from './lib/net.js';
+import { connect, listen } from './lib/live.js';
+import { state, loadMe } from './lib/state.js';
+import { categoryById } from '../shared/game.js';
+import home from './pages/home.js';
+
+const main = $('#main');
+const lazy = (load, name = 'default') => async () => (await load())[name];
+const boards = () => import('./pages/boards.js'), info = () => import('./pages/info.js');
+const ROUTES = [
+  [/^\/$/, async () => home],
+  [/^\/play$/, lazy(() => import('./pages/play.js'))],
+  [/^\/c\/(?<code>[\w-]+)$/, lazy(() => import('./pages/challenge.js'))],
+  [/^\/join$/, lazy(() => import('./pages/join.js'))],
+  [/^\/me$/, lazy(() => import('./pages/me.js'))],
+  [/^\/u\/(?<username>[\w.-]+)$/, lazy(() => import('./pages/player.js'))],
+  [/^\/leaderboards$/, lazy(boards, 'counties')],
+  [/^\/category\/(?<category>[\w-]+)$/, lazy(boards, 'counties')],
+  [/^\/leaderboards\/players$/, lazy(boards, 'playersPage')],
+  [/^\/leaderboards\/streaks$/, lazy(boards, 'streaks')],
+  [/^\/county\/(?<slug>[\w-]+)$/, lazy(boards, 'county')],
+  [/^\/r\/(?<slug>\w+)$/, lazy(() => import('./pages/result.js'))],
+  [/^\/how-to-play$/, lazy(info, 'howTo')],
+  [/^\/privacy$/, lazy(info, 'privacy')],
+  [/^\/terms$/, lazy(info, 'terms')],
+  [/^\/admin$/, lazy(() => import('./pages/admin.js'))],
+];
+const missing = { title: 'Page not found', render(el) { render(el, html`<div class="narrow page stack"><h1>We could not find that page</h1><p class="muted">The link may be old or mistyped.</p><div><a class="btn primary" href="/">Go to the home page</a></div></div>`); } };
+
+let page = null, turn = 0;
+async function show(first) {
+  const mine = ++turn;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  let found = missing, params = {};
+  try {
+    for (const [re, load] of ROUTES) { const m = re.exec(path); if (m) { found = await load(); params = m.groups ?? {}; break; } }
+  } catch { if (mine === turn) toast('That page did not load. Check your connection.', { label: 'Try again', run: () => location.reload() }); return; }
+  if (mine !== turn) return;
+  page?.leave?.();
+  page = found;
+  if (!first) { document.title = `${found.title} | SmartyCounty`; if (path === '/') document.title = "SmartyCounty — Kenya's Smartest County Quiz Game"; }
+  $('#links').classList.remove('open');
+  $('.menu-btn').setAttribute('aria-expanded', 'false');
+  $$('#links a').forEach((a) => (path.startsWith(a.pathname) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  try { await found.render(main, params, new URLSearchParams(location.search)); } catch (e) {
+    if (mine !== turn) return;
+    if (e.status === 404) return missing.render(main);
+    console.error(e);
+    render(main, html`<div class="narrow page stack"><h1>This page did not load</h1><p class="muted">${e.message}</p><div><button class="btn primary" data-act="reload">Try again</button></div></div>`);
+  }
+}
+
+export function go(url, { replace } = {}) {
+  history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  scrollTo(0, 0);
+  return show().then(() => { if (!replace) main.focus({ preventScroll: true }); });
+}
+addEventListener('popstate', () => show());
+
+const shared = {
+  menu(b) { const open = $('#links').classList.toggle('open'); b.setAttribute('aria-expanded', open); },
+  theme() {
+    const light = document.documentElement.dataset.theme !== 'light';
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    try { localStorage.setItem('sc.theme', light ? 'light' : 'dark'); } catch { /* storage is off */ }
+    paintBar();
+  },
+  reload: () => location.reload(),
+};
+const paintBar = () => { $('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#F2F5EE' : '#080D14'; };
+
+// One listener for every button and link on the site.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (b && !b.disabled) {
+    const fn = page?.actions?.[b.dataset.act] ?? shared[b.dataset.act];
+    if (fn) { if (b.type !== 'checkbox') e.preventDefault(); try { await fn(b, e); } catch (err) { console.error(err); toast(err.message || 'Something went wrong. Try again.'); } return; }
+  }
+  const a = e.target.closest('a[href]');
+  if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey || a.hash && a.pathname === location.pathname) return;
+  e.preventDefault();
+  go(a.pathname + a.search);
+});
+document.addEventListener('submit', async (e) => {
+  const fn = page?.actions?.[e.target.dataset.submit];
+  if (!fn) return;
+  e.preventDefault();
+  const b = e.submitter;
+  if (b) b.disabled = true;
+  try { await fn(e.target, e); } catch (err) { toast(err.message || 'Something went wrong. Try again.'); } finally { if (b) b.disabled = false; }
+});
+
+document.addEventListener('me', () => {
+  const p = state.me?.profile, who = $('#who');
+  who.href = p ? '/me' : '/join';
+  render(who, html`<span>${p ? p.username : 'Create Profile'}</span>`);
+});
+listen((m) => {
+  if (m.t === 'matched' && location.pathname !== '/play') go('/play');
+  if (m.t === 'invited') toast(`${m.from} challenges you to ${categoryById(m.category).name}.`, { label: 'Play', run: () => go(`/c/${m.code}`) });
+  if (m.t === 'replaced') toast('SmartyCounty is open in another tab.', { label: 'Use this one', run: () => location.reload() });
+  if (m.t === 'restarting') toast('The game server is restarting. You will reconnect in a moment.');
+});
+
+const back = takeSessionFromUrl();
+if (back?.error) toast(back.error);
+if (back?.ok) store.set('county', null);
+paintBar();
+show(true);
+loadMe().catch(() => {});
+connect();
