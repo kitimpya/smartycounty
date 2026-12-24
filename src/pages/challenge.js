@@ -10,6 +10,7 @@ import '../styles/play.css';
 let off, code, info;
 const url = () => `${cfg.url}/c/${code}`;
 const message = () => `I challenge you to a ${categoryById(info.category).name} battle on County Battle. Can your county beat ${state.me.profile.county}?`;
+const plainUrl = () => url().replace(/^https?:\/\//, '');
 const level = (d) => (d === 'advanced' ? 'Advanced' : 'Standard');
 
 export default {
@@ -19,12 +20,15 @@ export default {
     [info] = await Promise.all([api(`challenge/${encodeURIComponent(code)}`), loadMe()]);
     const what = `${categoryById(info.category).name}, ${level(info.difficulty)}`;
     if (!info.open) return render(el, html`<div class="narrow stage center"><h1>This challenge has ended</h1><p class="muted">Challenges last 24 hours and can be played once.</p><div><a class="btn primary" href="/">Start a new one</a></div></div>`);
-    if (!state.me?.profile) return render(el, html`<div class="narrow stage center"><p class="eyebrow">You have been challenged</p><h1>${info.from} from ${info.county} wants to play you</h1><p class="muted">${what}. Five questions. Friendly matches do not change the leaderboards.</p><div><button class="btn primary big" data-act="accept">Accept the challenge</button></div></div>`);
+    if (!state.me?.profile) return render(el, html`<div class="narrow stage center"><p class="eyebrow">You have been challenged</p><h1>${info.from} from ${info.county} wants to play you</h1><p class="muted">${what}. Five questions. It is free, and you do not need an account.</p><div><button class="btn primary big" data-act="accept">Accept the challenge</button></div></div>`);
     const mine = info.from === state.me.profile.username;
     render(el, html`<div class="narrow stage center"><div class="finding"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="13 10" stroke-linecap="round"/></svg></div>
-      <h1>${mine ? 'Waiting for your friend' : `Waiting for ${info.from}`}</h1><p class="muted">${what}. Keep this page open. The match starts when you are both here.</p>
-      ${mine ? html`<div class="stack"><button class="btn primary wide" data-act="wa">Send on WhatsApp</button><button class="btn wide" data-act="copy">Copy link</button><button class="btn wide" data-act="x">Share on X</button></div>` : ''}
-      <p class="muted small-text">Friendly matches are unranked. They do not change points, streaks or leaderboards.</p><a class="text-link" href="/">Cancel</a></div>`);
+      <h1>${mine ? 'Send this link to a friend' : `Waiting for ${info.from}`}</h1><p class="muted">${what}</p>
+      ${mine ? html`<div class="stack"><div class="link-box"><output id="link">${plainUrl()}</output><button class="btn small" data-act="copy">Copy link</button></div>
+        <button class="btn primary wide" data-act="wa">Send on WhatsApp</button><div class="pair">${navigator.share ? html`<button class="btn" data-act="more">More apps</button>` : ''}<button class="btn" data-act="x">Share on X</button></div></div>
+      <ol class="steps muted"><li>Send the link to one friend.</li><li>Come back to this page and keep it open.</li><li>The match starts by itself when your friend opens the link.</li></ol>`
+    : html`<p>Keep this page open. The match starts by itself when ${info.from} is here.</p><div class="stack"><button class="btn primary wide" data-act="here">Tell ${info.from} you are here</button></div>`}
+      <p class="muted small-text">The link works for 24 hours and for one match. Friendly matches do not change points or leaderboards.</p><a class="text-link" href="/">Cancel</a></div>`);
     const enter = () => send({ t: 'room', code });
     off = listen((m) => {
       if (m.t === 'ready') enter();
@@ -33,5 +37,6 @@ export default {
     if (live.ready) enter();
   },
   leave() { off?.(); off = null; if (!location.pathname.startsWith('/play')) send({ t: 'leave_queue' }); },
-  actions: { accept: async () => { if (await ensurePlayer()) await (await import('../main.js')).go(`/c/${code}`, { replace: true }); }, wa: () => shareWhatsApp(message(), url()), x: () => shareX(message(), url()), copy: () => copy(url()) },
+  actions: { accept: async () => { if (await ensurePlayer()) await (await import('../main.js')).go(`/c/${code}`, { replace: true }); }, wa: () => shareWhatsApp(message(), url()), x: () => shareX(message(), url()), copy: () => copy(url()), more: () => navigator.share({ title: 'County Battle', text: message(), url: url() }).catch(() => {}),
+    here: () => shareWhatsApp(`I am ready for our ${categoryById(info.category).name} battle on County Battle. Come back to the page:`, url()) },
 };

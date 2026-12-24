@@ -1,10 +1,10 @@
 import { html, render, $, $$, toast, store } from './lib/dom.js';
-import { takeSessionFromUrl } from './lib/net.js';
+import { api, takeSessionFromUrl } from './lib/net.js';
 import { connect, listen } from './lib/live.js';
 import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
 import { avatar } from './lib/art.js';
-import { music, play, soundOn, toggleSound } from './lib/sound.js';
+import { music, play, soundState, toggleSound, toggleMusic, toggleFx } from './lib/sound.js';
 import home from './pages/home.js';
 
 const main = $('#main');
@@ -48,7 +48,7 @@ async function show(first) {
   $('.menu-btn').setAttribute('aria-expanded', 'false');
   document.body.classList.toggle('in-play', path === '/play');
   $$('#dock a').forEach((a) => (!a.dataset.act && (a.pathname === '/' ? path === '/' : path.startsWith(a.pathname)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  $$('#links a').forEach((a) => (path.startsWith(a.pathname) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  $$('#links a').forEach((a) => (!a.dataset.act && path.startsWith(a.pathname) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   try { await found.render(main, params, new URLSearchParams(location.search)); } catch (e) {
     if (mine !== turn) return;
     if (e.status === 404) return missing.render(main);
@@ -82,9 +82,22 @@ const shared = {
   reload: () => location.reload(),
   // The big Play button on phones uses the last category and level.
   async quickPlay() { const { ensurePlayer } = await import('./lib/guest.js'); if (await ensurePlayer()) await go(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
-  sound() { const on = toggleSound(); paintSound(); toast(on ? 'Music and sounds are on.' : 'Music and sounds are off.'); },
+  // Makes a private link for one friend, from any page. It uses the last category and level.
+  async friend() {
+    const { ensurePlayer } = await import('./lib/guest.js');
+    if (!(await ensurePlayer())) return;
+    const { code } = await api('challenge', { method: 'POST', body: { category: prefs.category, difficulty: prefs.difficulty } });
+    await go(`/c/${code}`);
+  },
+  sound() { toggleSound(); paintSound(); toast(soundState().any ? 'Sound is on.' : 'Everything is muted.'); },
+  music() { toggleMusic(); paintSound(); },
+  fx() { toggleFx(); paintSound(); },
 };
-const paintSound = () => $$('[data-act=sound]').forEach((b) => { b.setAttribute('aria-pressed', soundOn()); b.classList.toggle('muted-sound', !soundOn()); });
+const paintSound = () => {
+  const s = soundState(), b = $('.sound-btn');
+  b.classList.toggle('muted-sound', !s.any); b.setAttribute('aria-label', s.any ? 'Mute all sound' : 'Turn sound on'); b.title = b.getAttribute('aria-label');
+  $$('[data-act=music]').forEach((x) => x.setAttribute('aria-checked', s.music)); $('[data-act=fx]').setAttribute('aria-checked', s.fx);
+};
 const paintBar = () => { $('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#F2F5EE' : '#080D14'; };
 
 // One listener for every button and link on the site.

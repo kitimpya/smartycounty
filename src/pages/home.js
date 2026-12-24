@@ -4,7 +4,7 @@ import { live, listen } from '../lib/live.js';
 import { ensurePlayer } from '../lib/guest.js';
 import { state, prefs } from '../lib/state.js';
 import { comboBox, wireCombo } from '../lib/combo.js';
-import { ICONS } from '../lib/icons.js';
+import { ICONS, SEND } from '../lib/icons.js';
 import { avatar } from '../lib/art.js';
 import { CATEGORIES } from '../../shared/game.js';
 
@@ -43,7 +43,7 @@ export default {
         <div class="field"><p class="label" id="cat-label">Category</p>
           <div class="cats" role="radiogroup" aria-labelledby="cat-label">${CATEGORIES.map((c) => html`<button type="button" class="cat" role="radio" aria-checked="${c.id === prefs.category}" data-act="category" data-id="${c.id}">${ICONS[c.id]}<b>${c.name}</b><small data-id="${c.id}">${leader(c.id)}</small></button>`)}</div></div>
         <div class="toggle" role="radiogroup" aria-label="Difficulty">${levels.map(([id, name, sub]) => html`<button type="button" role="radio" aria-checked="${id === prefs.difficulty}" data-act="level" data-id="${id}">${name}<small>${sub}</small></button>`)}</div>
-        <div class="stack"><button class="btn primary big" data-act="play">Play a Stranger</button><button class="btn wide" data-act="friend">Challenge a Friend</button></div>
+        <div class="stack"><button class="btn primary big" data-act="play">Play a Stranger</button><button class="btn wide friend-btn" data-act="friend">${SEND}<span>Play with a Friend<small>Send a link, and play when they open it</small></span></button></div>
         <p class="help" id="guest-note" style="text-align:center" ${state.me?.profile ? html`hidden` : ''}>No sign-up needed. We give you a name and a character, and you can <a class="text-link" href="/join">register</a> any time.</p>
         <p class="online" id="online" aria-live="off">${online()}</p>
       </div></div></section>
@@ -65,11 +65,5 @@ export default {
     category(b) { prefs.category = b.dataset.id; $$('.cat').forEach((c) => c.setAttribute('aria-checked', c === b)); },
     level(b) { prefs.difficulty = b.dataset.id; $$('.toggle [role=radio]').forEach((c) => c.setAttribute('aria-checked', c === b)); },
     async play() { (await begin())?.(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
-    async friend() {
-      const go = await begin();
-      if (!go) return;
-      const { code } = await api('challenge', { method: 'POST', body: { category: prefs.category, difficulty: prefs.difficulty } });
-      go(`/c/${code}`);
-    },
   },
 };

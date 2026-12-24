@@ -155,9 +155,11 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await a.goto(app.url);
   await a.getByLabel('Your county').fill('Nak');
   await a.getByRole('option', { name: 'Nakuru' }).click();
-  await a.getByRole('button', { name: 'Challenge a Friend' }).click();
-  await expect(a.getByRole('heading', { name: 'Waiting for your friend' })).toBeVisible();
+  await a.getByRole('button', { name: 'Play with a Friend' }).click();
+  await expect(a.getByRole('heading', { name: 'Send this link to a friend' })).toBeVisible();
   await snap(a, 'challenge');
+  expect(await (await fetch(a.url())).text()).toContain('from Nakuru has challenged you');
+  await expect(a.locator('#link')).toContainText('/c/');
   await b.goto(a.url());
   await b.getByRole('button', { name: 'Accept the challenge' }).click();
   await b.getByLabel('Your county').selectOption({ label: 'Lamu' });
@@ -169,6 +171,30 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await b.locator('dialog').getByRole('button', { name: 'Leave match' }).click();
   await expect(a.locator('.verdict')).toHaveText('Victory');
   await expect(a.locator('.page')).toContainText('Friendly matches do not change points');
+  // A second friendly match, straight from the result page.
+  await a.getByRole('button', { name: 'Play with a Friend' }).click();
+  await expect(a.getByRole('heading', { name: 'Send this link to a friend' })).toBeVisible();
+  await b.goto(a.url());
+  await Promise.all([a, b].map((p) => expect(p.locator('.versus')).toBeVisible({ timeout: 15000 })));
+});
+
+test('music and game sounds can be muted apart and together, and stay that way', async ({ browser }) => {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  await p.goto(app.url);
+  const music = p.locator('#links [data-act=music]'), fx = p.locator('#links [data-act=fx]');
+  await p.getByRole('button', { name: 'Menu' }).click();
+  await snap(p, 'menu-sound');
+  await music.click();
+  await expect(music).toHaveAttribute('aria-checked', 'false');
+  await expect(fx).toHaveAttribute('aria-checked', 'true');
+  await p.reload();
+  await expect(music).toHaveAttribute('aria-checked', 'false');
+  await p.getByRole('button', { name: 'Mute all sound' }).click();
+  await expect(fx).toHaveAttribute('aria-checked', 'false');
+  await p.getByRole('button', { name: 'Turn sound on' }).click(); // brings back only what was on
+  await expect(fx).toHaveAttribute('aria-checked', 'true');
+  await expect(music).toHaveAttribute('aria-checked', 'false');
+  await p.context().close();
 });
 
 test('My Stats and the admin dashboard work', async ({ browser }) => {

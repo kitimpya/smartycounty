@@ -26,9 +26,9 @@ function searching() {
   render(el, html`<div class="narrow stage center"><div class="finding"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="13 10" stroke-linecap="round"/></svg><b id="wait">0:00</b></div>
     <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. You will meet a real player from another county.</p>
     <p class="muted" id="hint"></p>
-    <div class="stack"><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
+    <div class="stack"><button class="btn wide" data-act="friend">Play with a friend instead</button><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
   every(() => { const s = Math.floor((Date.now() - since) / 1000); $('#wait').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
-  later(() => { $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. Nobody has picked this category and level yet.` : 'Nobody else is online right now. Keep waiting, or share the site to bring in a rival.'; }, 12000);
+  later(() => { $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. Nobody has picked this category and level yet.` : 'Nobody else is online right now. Keep waiting, or send a friend a link and play them.'; }, 12000);
 }
 
 /* ---- Matched and countdown ---- */
@@ -127,7 +127,7 @@ function finished() {
     ${state.me?.anonymous ? html`<div class="patch row between"><p style="flex:1 1 260px"><b>Playing as a guest.</b> <span class="muted">Register to keep your points and trophies for good.</span></p><a class="btn" href="/join">Register</a></div>` : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
       <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
-    <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button>
+    <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
       <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>Request Rematch</button><button class="btn" data-act="switch">Change Category</button>
       <button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
       <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>

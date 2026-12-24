@@ -33,3 +33,7 @@
 @media (max-height: 700px) { .stage { padding-top: 14px; } .timer { margin-block: 8px 14px; } .q { margin-bottom: 14px; min-height: 0; } .answer { min-height: 70px; } .sudoku:not(.s4) { width: min(270px, 70vw); } }
 .side .avatar { margin-bottom: 6px; } .side:last-child .avatar { margin-left: auto; } .versus .figure, .final .figure { margin: 0 auto 4px; } .versus .figure { width: clamp(96px, 30vw, 150px); height: auto; } .final .figure { width: clamp(84px, 24vw, 120px); height: auto; }
 @media (max-height: 700px) { .side .avatar { display: none; } }
+
+.link-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border: 1.5px dashed var(--accent); border-radius: var(--radius); background: var(--card); } .link-box output { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 650; }
+.steps { display: grid; gap: 10px; text-align: left; counter-reset: s; } .steps li { counter-increment: s; display: flex; gap: 12px; align-items: baseline; } .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); color: var(--accent); font-weight: 800; font-size: .85rem; }
+.pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }

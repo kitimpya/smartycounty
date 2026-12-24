@@ -67,7 +67,7 @@ Download cards use the two backgrounds, green and black, in `public/cards`. Thei
 
 ## Music and sounds
 
-All music and effects are original. `python3 scripts/audio/compose.py` (needs numpy, scipy and ffmpeg) writes them to `public/audio`. `src/lib/sound.js` plays them, and `src/lib/award.js` shows the trophy animation.
+All music and effects are original. `python3 scripts/audio/compose.py` (needs numpy, scipy and ffmpeg) writes them to `public/audio`. `src/lib/sound.js` plays them, with separate switches for music and game sounds, and `src/lib/award.js` shows the trophy animation.
 
 ## Work on it
 

@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { config } from '../config.js';
-import { many } from '../db.js';
+import { many, one } from '../db.js';
 import { countyBoard, home, playerBoard, publicProfile } from '../rankings.js';
 import { getShare, headline } from '../share.js';
 import { allowInline, esc } from './kit.js';
@@ -26,6 +26,15 @@ const n = (x) => Number(x).toLocaleString('en-GB');
 const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
 const crumbs = (...items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: config.publicUrl + path })) });
+// Google Analytics through Tag Manager. The gtm.js event is what starts the tags set to run on every page.
+const GTAG = `
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+`;
+if (config.gtmId) allowInline(GTAG);
+
 const plain = (title, description, noindex) => ({ title: `${title} | County Battle`, description, noindex });
 
 const countyTable = (rows) => table(['Rank', 'County', 'Points', 'Matches'], rows.map((r) => [r.rank, link(`/county/${r.slug}`, r.name), n(r.points), n(r.matches)]));
@@ -41,7 +50,12 @@ const PAGES = [
   [/^\/privacy$/, async () => plain('Privacy policy', 'What County Battle stores about you, why, and how to delete it.')],
   [/^\/terms$/, async () => plain('Terms of use', 'The rules for playing on County Battle.')],
   [/^\/(join|me|play|admin)$/, async (m) => plain({ join: 'Create your profile', me: 'My dashboard', play: 'Play', admin: 'Admin' }[m[1]], HOME.description, true)],
-  [/^\/c\/[\w-]+$/, async () => ({ ...plain('You have been challenged', 'Someone wants to face you in a five-question quiz battle. Open the link to play.', true), ogTitle: 'You have been challenged on County Battle' })],
+  // The preview that shows in WhatsApp names the friend who sent the link.
+  [/^\/c\/(?<code>[\w-]+)$/, async (m) => {
+    const c = await one('select p.username, n.name as county, g.name as category from friend_challenges c join profiles p on p.id = c.creator_id join counties n on n.id = p.county_id join categories g on g.id = c.category_id where c.code = $1', [m.groups.code]);
+    const who = c ? `${c.username} from ${c.county}` : 'Someone';
+    return { ...plain('You have been challenged', `${who} wants to face you in a five-question ${c?.category ?? 'quiz'} battle. Open the link to play. No sign-up needed.`, true), ogTitle: `${who} has challenged you` };
+  }],
   [/^\/leaderboards$/, async () => {
     const rows = await countyBoard();
     return { ...plain('County leaderboard', "All 47 Kenyan counties ranked by the points their players have earned in County Battle quiz battles."), h1: 'County leaderboard', body: countyTable(rows), ld: [crumbs(['Home', '/'], ['Leaderboards', '/leaderboards'])] };
@@ -97,7 +111,7 @@ export async function renderPage(path) {
     `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl, pay: !!config.paystackSecret })}</script>`,
     path === '/' ? `<script type="application/json" id="boot">${JSON.stringify(await home()).replace(/</g, '\\u003c')}</script>` : '',
     '<meta name="google-site-verification" content="9NLwsJqIe8cWYdioQ0BNyyqeawU3xG2feqXT98BeG8g">',
-    config.gtmId && path !== '/admin' ? `<script defer src="/analytics.js" data-id="${config.gtmId}"></script>` : '',
+    config.gtmId && path !== '/admin' ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${config.gtmId}"></script>\n    <script>${GTAG}</script>` : '',
   ].join('\n    ');
   let out = template.replace(/<!--head-->[\s\S]*?<!--\/head-->/, () => meta);
   // The home page keeps its ready-made hero. Every other page starts with its own heading.
