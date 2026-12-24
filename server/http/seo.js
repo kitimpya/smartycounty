@@ -19,7 +19,7 @@ const ORGANIZATION = {
 const WEBSITE = { '@type': 'WebSite', ...id('website'), name: 'County Battle', alternateName: ['CountyBattle', 'countybattle.co.ke'], url: url('/'), inLanguage: 'en-KE', publisher: id('organization') };
 // No ratings here: there are none yet, and Google does not allow made-up ones.
 const GAME = {
-  '@type': ['VideoGame', 'WebApplication'], ...id('game'), name: 'County Battle', url: url('/'), description: DESCRIPTION, image: url('/og/home.png'), inLanguage: 'en-KE',
+  '@type': ['VideoGame', 'WebApplication'], ...id('game'), name: 'County Battle', url: url('/'), description: DESCRIPTION, image: url('/share.jpg'), inLanguage: 'en-KE',
   genre: ['Quiz', 'Trivia'], playMode: 'https://schema.org/MultiPlayer', numberOfPlayers: { '@type': 'QuantitativeValue', value: 2 }, gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript',
   isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'KES' }, publisher: id('organization'),
 };
@@ -35,7 +35,7 @@ export const player = (p) => ({
 // One connected graph for each page that may appear in search.
 export function graph(path, page) {
   const more = page.about ? { about: page.about } : {};
-  const web = { '@type': page.type ?? 'WebPage', '@id': url(`${path}#page`), url: url(path), name: page.title, description: page.description, inLanguage: 'en-KE', isPartOf: id('website'), primaryImageOfPage: { '@type': 'ImageObject', url: url('/og/home.png') }, ...more,
+  const web = { '@type': page.type ?? 'WebPage', '@id': url(`${path}#page`), url: url(path), name: page.title, description: page.description, inLanguage: 'en-KE', isPartOf: id('website'), primaryImageOfPage: { '@type': 'ImageObject', url: url('/share.jpg') }, ...more,
     ...(page.updated && { dateModified: page.updated }), ...(page.created && { dateCreated: page.created }), ...(page.entity && { mainEntity: page.entity }), ...(page.trail && { breadcrumb: { '@id': url(`${path}#breadcrumbs`) } }) };
   return { '@context': 'https://schema.org', '@graph': [ORGANIZATION, WEBSITE, ...(path === '/' ? [{ ...web, mainEntity: id('game') }, GAME] : [web]), ...(page.trail ? [crumbs(path, page.trail)] : [])] };
 }

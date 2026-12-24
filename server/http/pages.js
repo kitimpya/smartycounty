@@ -111,12 +111,12 @@ export async function renderPage(path) {
   for (const [re, make] of PAGES) { const m = re.exec(path); if (m) { page = await make(m); break; } }
   if (!page) { page = plain('Page not found', HOME.description, true); status = 404; }
   const canonical = config.publicUrl + (page.canonical ?? path);
-  const image = config.publicUrl + (page.image ?? '/og/home.png');
+  const image = config.publicUrl + (page.image ?? '/share.jpg');
   const meta = [
     `<title>${esc(page.title)}</title>`, `<meta name="description" content="${esc(page.description)}">`,
     status === 200 && !page.noindex ? `<link rel="canonical" href="${esc(canonical)}">` : '',
     page.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" content="max-image-preview:large">',
-    ...Object.entries({ 'og:type': 'website', 'og:site_name': 'County Battle', 'og:locale': 'en_KE', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': 675, 'og:image:alt': page.ogTitle ?? page.title }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
+    ...Object.entries({ 'og:type': 'website', 'og:site_name': 'County Battle', 'og:locale': 'en_KE', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': page.image ? 675 : 630, 'og:image:alt': page.ogTitle ?? page.title }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
     ...Object.entries({ 'twitter:card': 'summary_large_image', 'twitter:title': page.ogTitle ?? page.title, 'twitter:description': page.description, 'twitter:image': image }).map(([k, v]) => `<meta name="${k}" content="${esc(v)}">`),
     page.noindex ? '' : `<script type="application/ld+json">${JSON.stringify(graph(page.canonical ?? path, page)).replace(/</g, '\\u003c')}</script>`,
     `<script type="application/json" id="cfg">${JSON.stringify({ turnstile: config.turnstileSiteKey, url: config.publicUrl, pay: !!config.paystackSecret })}</script>`,
