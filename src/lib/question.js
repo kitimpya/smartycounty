@@ -6,4 +6,4 @@ export const sudokuGrid = ({ size, boxRows, boxCols, grid, cell }) => html`<div 
 })}</div>`;
 
 // Whatever goes between the question and its answers.
-export const extra = (q) => (q.type === 'sudoku' ? sudokuGrid(q.payload) : q.payload?.image ? html`<img class="q-pic ${q.payload.kind}" src="${q.payload.image}" alt="${q.payload.kind === 'flag' ? 'A national flag' : 'The outline of a country'}" width="480" height="360">` : '');
+export const extra = (q) => (q.type === 'sudoku' ? sudokuGrid(q.payload) : q.payload?.image ? html`<div class="q-pic pic-${q.payload.kind}"><img src="${q.payload.image}" alt="${q.payload.kind === 'flag' ? 'A national flag' : 'The outline of a country'}" width="480" height="360"></div>` : '');

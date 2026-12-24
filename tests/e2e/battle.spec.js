@@ -476,3 +476,28 @@ test('flags and country shapes show a picture', async ({ browser }) => {
     await p.context().close();
   }
 });
+
+test('a question fits every screen, with every quick message in view', async ({ browser }) => {
+  for (const [quiz, thing] of [['Flags', '.q-pic img'], ['History', '.q']]) {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  await p.goto(app.url);
+  await p.getByLabel('Your county').fill('Kwale'); await p.getByRole('option', { name: 'Kwale' }).click();
+  await p.getByRole('radio', { name: quiz }).click();
+  await p.getByRole('button', { name: 'Play a Stranger' }).click();
+  await expect(p.locator(`.battle ${thing}`)).toBeVisible({ timeout: 25000 });
+  const seen = [];
+  for (const [w, h] of [[320, 568], [360, 560], [360, 640], [375, 667], [390, 664], [412, 915], [430, 932], [600, 960], [768, 1024], [1024, 768], [1366, 650], [1920, 1080], [740, 360], [844, 390]]) {
+    await p.setViewportSize({ width: w, height: h });
+    seen.push(await p.evaluate(({ w, h }) => {
+      const boxes = [...document.querySelectorAll('.answer, .react button, .q-pic img, .side, .side .county')].map((e) => e.getBoundingClientRect());
+      const low = (s) => Math.round(Math.max(...[...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect().bottom)));
+      return { size: `${w}x${h}`, flag: Math.round((document.querySelector('.q-pic img') ?? document.querySelector('.q')).getBoundingClientRect().width), answers: low('.answer') <= h, messages: low('.react button') <= h, quit: low('.quit') - h, sides: boxes.every((b) => b.left >= 0 && b.right <= w), scroll: document.documentElement.scrollWidth <= w };
+    }, { w, h }));
+    await snap(p, `fit-${quiz}-${w}x${h}`);
+  }
+  console.log(seen.map((s) => JSON.stringify(s)).join('\n'));
+  for (const s of seen) expect(s, s.size).toMatchObject({ answers: true, messages: true, sides: true, scroll: true });
+  await p.waitForSelector('.answers.shown', { timeout: 20000 }); await p.setViewportSize({ width: 390, height: 664 }); await snap(p, `fit-${quiz}-reveal`);
+  await p.context().close();
+  }
+});

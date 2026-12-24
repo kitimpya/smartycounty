@@ -32,7 +32,6 @@
 @media (max-width: 400px) { .answer { padding: 12px; gap: 8px; } .answer .key { display: none; } }
 @media (max-height: 700px) { .stage { padding-top: 14px; } .timer { margin-block: 8px 14px; } .q { margin-bottom: 14px; min-height: 0; } .answer { min-height: 70px; } .sudoku:not(.s4) { width: min(270px, 70vw); } }
 .side .avatar { margin-bottom: 6px; } .side:last-child .avatar { margin-left: auto; } .versus .figure, .final .figure { margin: 0 auto 4px; } .versus .figure { width: clamp(96px, 30vw, 150px); height: auto; } .final .figure { width: clamp(84px, 24vw, 120px); height: auto; }
-@media (max-height: 700px) { .side .avatar { display: none; } }
 
 .link-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border: 1.5px dashed var(--accent); border-radius: var(--radius); background: var(--card); } .link-box output { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 650; }
 .steps { display: grid; gap: 10px; text-align: left; counter-reset: s; } .steps li { counter-increment: s; display: flex; gap: 12px; align-items: baseline; } .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); color: var(--accent); font-weight: 800; font-size: .85rem; }
@@ -42,5 +41,36 @@
 @keyframes beat { from { transform: scale(1.7); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .secs.beat { animation: none; } }
 .solo { text-align: center; color: var(--muted); font-size: .92rem; } .solo .secs { display: block; font-size: 1.9rem; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.25; } .solo .secs.low { color: var(--bad-text); }
-.q-pic { display: block; width: auto; height: min(230px, 20vh); aspect-ratio: 4 / 3; margin: 0 auto 12px; } .q-pic.flag { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); } .review .q-pic { height: 110px; margin: 0; } .q:has(+ .q-pic) { min-height: 0; text-align: center; }
-@media (max-width: 640px) { .q-pic ~ .answers .answer { min-height: 64px; } }
+/* Flags and shapes take whatever room the screen has left, so the answers below always fit. */
+.battle.stage { display: flex; flex-direction: column; min-height: calc(100dvh - 96px); padding-bottom: 14px; } .battle > * { flex: none; }
+.q-pic { container-type: size; display: grid; place-items: center; width: 100%; } .q-pic img { width: min(100cqw, 133.33cqh); height: auto; aspect-ratio: 4 / 3; } .q-pic.pic-flag img { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+.battle .q-pic { flex: 1 0 clamp(112px, 23vh, 160px); max-height: 340px; margin-bottom: 14px; } .review .q-pic { width: 147px; height: 110px; } .q:has(+ .q-pic) { min-height: 0; text-align: center; margin-bottom: 12px; }
+@media (max-width: 1000px), (max-height: 860px) {
+  .battle.stage { padding-top: 12px; }
+  .side { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; } .side:last-child { grid-template-columns: minmax(0, 1fr) auto; }
+  .side .avatar { display: block; grid-area: 1 / 1; width: 40px; height: 40px; margin: 0; } .side .score { grid-area: 1 / 2; font-size: 2rem; } .side:last-child .avatar { grid-area: 1 / 2; } .side:last-child .score { grid-area: 1 / 1; }
+  .side .name { grid-area: 2 / 1 / 3 / 3; } .side .county { grid-area: 3 / 1 / 4 / 3; min-width: 0; line-height: 1.15; min-height: 1.6em; align-self: center; } .side:last-child .county { justify-self: end; text-align: right; justify-content: flex-end; } .side .state { grid-area: 3 / 1 / 4 / 3; min-height: 0; z-index: 1; background: var(--bg); } .side .state:empty { display: none; }
+  .mid, .solo { font-size: .84rem; } .mid .secs, .solo .secs { font-size: 1.7rem; line-height: 1.1; }
+  .timer { height: 8px; margin: 10px 0 12px; } .q { font-size: clamp(1.25rem, .9rem + 2vw, 1.8rem); min-height: 0; margin-bottom: 14px; } .q.long { font-size: clamp(1.1rem, .85rem + 1.4vw, 1.5rem); }
+  .answer { min-height: clamp(58px, 9.5vh, 100px); }
+  /* With a picture, the result takes the place of the question instead of needing a space of its own. */
+  .battle:has(.q-pic) .q { order: 1; min-height: 40px; display: grid; place-content: center; margin-bottom: 6px; } .q-pic ~ .after { order: 1; min-height: 40px; margin: 0 0 6px; } .q-pic ~ .after:empty, .q:has(~ .q-pic):has(~ .after:not(:empty)) { display: none !important; } .q-pic { order: 2; } .q-pic ~ .answers { order: 3; } .q-pic ~ .react { order: 4; } .q-pic ~ .quit { order: 5; }
+  .q-pic ~ .answers { gap: 8px; } .q-pic ~ .answers .answer { min-height: clamp(48px, 7.4vh, 64px); padding: 7px 14px; } .battle.stage:has(.q-pic) { padding-top: 6px; } .battle:has(.q-pic) .timer { margin: 8px 0 6px; }
+  .after { margin-top: 8px; min-height: 2.9em; line-height: 1.35; font-size: .92rem; } .after b { font-size: 1.05rem; }
+  .quit { margin-top: 4px; padding: 7px 10px; }
+}
+@media (max-width: 370px) { .side .county { font-size: .78rem; } .q { font-size: 1.15rem; } .side .avatar { display: none; } .side .score { grid-column: 1 / 3 !important; } }
+/* Every quick message is visible: they wrap instead of running off the side. */
+.react { flex-wrap: wrap; justify-content: center; overflow: visible; margin: 6px 0 0; padding: 0; }
+@media (max-width: 640px) { .react { gap: 6px; } .react button { padding: 6px 11px; min-height: 36px; font-size: .84rem; } }
+@media (max-width: 400px) { .react { gap: 5px 4px; } .react button { padding: 4px 8px; min-height: 34px; font-size: .76rem; } }
+@media (max-width: 640px) { .battle.stage { min-height: calc(100dvh - 74px); padding-bottom: 6px; } }
+@media (max-width: 345px) { .react { gap: 5px 3px; } .react button { padding: 4px 6px; font-size: .72rem; } }
+/* A phone on its side: question on the left, answers on the right. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .battle.stage { display: grid; min-height: 0; width: min(1000px, 100% - 28px); grid-template: 'sides sides' auto 'time time' auto 'q answers' auto 'pic answers' auto 'pic react' 1fr 'after react' auto 'quit quit' auto / 1fr 1fr; column-gap: 18px; padding-block: 4px 8px; }
+  .battle > :first-child { grid-area: sides; } .battle .timer { grid-area: time; margin: 4px 0 8px; } .battle .q, .battle:has(.q-pic) .q { grid-area: q; font-size: 1.2rem; min-height: 38px; margin-bottom: 6px; } .battle > :is(.q-pic, .sudoku) { grid-area: pic; margin-bottom: 0; } .battle > .q-pic { height: max(130px, 100dvh - 208px); }
+  .battle .answers { grid-area: answers; gap: 7px; align-content: start; } .battle .answers .answer { min-height: 46px; padding: 6px 14px; font-size: 1rem; } .battle .after { grid-area: after; } .battle .q-pic ~ .after { grid-area: q; font-size: .85rem; line-height: 1.2; min-height: 38px; margin-bottom: 6px; } .battle .react { grid-area: react; align-content: start; margin-top: 8px; gap: 6px; } .battle .react button { padding: 4px 11px; min-height: 32px; font-size: .82rem; } .battle .quit { grid-area: quit; margin-top: 0; }
+  .side, .side:last-child { display: flex; } .side:last-child { flex-direction: row-reverse; } .side .avatar { width: 34px; height: 34px; } .side .score { font-size: 1.6rem; } .side .state { min-width: max-content; }
+  .mid, .solo { display: flex; align-items: center; justify-content: center; gap: 10px; } .mid .pips, .solo .pips { margin: 0; }
+}
