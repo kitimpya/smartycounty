@@ -359,8 +359,50 @@ describe('pages for search engines and shared links', () => {
     const png = await fetch(`${app.url}/og/${slug}.png`);
     expect(png.headers.get('content-type')).toBe('image/png');
     expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(10000);
+    await db.query("update profiles set allow_indexing = true where id = (select e.profile_id from scoring_events e join profiles p on p.id = e.profile_id where p.status = 'active' limit 1)");
     const map = await (await fetch(`${app.url}/sitemap.xml`)).text();
     expect(map.match(/\/county\//g)).toHaveLength(47);
     expect((await fetch(`${app.url}/nope`)).status).toBe(404);
+  });
+
+  it('is ready for Google: every listed page opens, can be indexed and describes itself', async () => {
+    const map = await (await fetch(`${app.url}/sitemap.xml`)).text(), listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(new Set(listed).size).toBe(listed.length);
+    expect(listed.filter((u) => u.includes('/u/'))).toHaveLength(1);
+    expect(map).toMatch(/<lastmod>\d{4}-\d\d-\d\dT/);
+    const titles = new Set(), about = new Set();
+    for (const u of listed) {
+      const r = await fetch(u, { redirect: 'manual' }), page = await r.text();
+      expect(r.status, u).toBe(200);
+      expect(page, u).not.toContain('content="noindex"');
+      expect(page, u).toContain(`<link rel="canonical" href="${u}">`);
+      expect(page.match(/<h1[ >]/g), u).toHaveLength(1);
+      expect(page, u).not.toContain('role="status">Loading');
+      const blocks = [...page.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+      expect(blocks, u).toHaveLength(1);
+      const kinds = blocks[0]['@graph'].flatMap((x) => x['@type']);
+      expect(kinds, u).toEqual(expect.arrayContaining(['Organization', 'WebSite', ...(u === `${app.url}/` ? ['VideoGame'] : ['BreadcrumbList'])]));
+      if (u.includes('/u/')) expect(kinds).toContain('ProfilePage');
+      titles.add(/<title>(.*?)<\/title>/.exec(page)[1]); about.add(/name="description" content="(.*?)"/.exec(page)[1]);
+    }
+    expect(titles.size).toBe(listed.length);
+    expect(about.size).toBe(listed.length);
+    const rules = await (await fetch(`${app.url}/robots.txt`)).text();
+    expect(rules).toContain(`Sitemap: ${app.url}/sitemap.xml`);
+    expect(rules).not.toContain('Disallow');
+    const guide = await fetch(`${app.url}/llms.txt`), md = await guide.text();
+    expect(guide.headers.get('content-type')).toContain('text/plain');
+    expect(md).toMatch(/^# County Battle\n\n> /);
+    for (const [, u] of md.matchAll(/\]\((http[^)]+)\)/g)) if (!u.endsWith('.xml')) expect(listed, u).toContain(u);
+  });
+
+  it('keeps private pages out of search and sends odd addresses to the real one', async () => {
+    const { slug } = (await db.query('select slug from shareable_results limit 1')).rows[0];
+    for (const p of ['/me', '/play', '/join', '/admin', '/c/abc', `/r/${slug}`, '/nope']) expect(await (await fetch(app.url + p)).text(), p).toContain('<meta name="robots" content="noindex">');
+    expect((await fetch(`${app.url}/api/home`)).headers.get('x-robots-tag')).toBe('noindex');
+    for (const [from, to] of [['/llm.txt', '/llms.txt'], ['/leaderboards/?period=week', '/leaderboards?period=week'], ['/index.html', '/']]) {
+      const r = await fetch(app.url + from, { redirect: 'manual' });
+      expect([r.status, r.headers.get('location')]).toEqual([301, to]);
+    }
   });
 });

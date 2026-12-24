@@ -21,7 +21,7 @@ export async function reply(req, res, status, content, headers = {}) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 export const json = (req, res, status, data, cache = 'no-store') =>
-  reply(req, res, status, JSON.stringify(data ?? { ok: true }), { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache });
+  reply(req, res, status, JSON.stringify(data ?? { ok: true }), { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache, 'x-robots-tag': 'noindex' });
 
 export async function readBody(req, limit = 20000) {
   const chunks = [];

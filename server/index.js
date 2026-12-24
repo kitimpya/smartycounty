@@ -14,7 +14,8 @@ import { dailyRanks } from './rankings.js';
 import { handleApi } from './http/api.js';
 import './http/admin.js';
 import './http/pay.js';
-import { loadTemplate, renderPage, sitemap, robots } from './http/pages.js';
+import { loadTemplate, renderPage } from './http/pages.js';
+import { llms, robots, sitemap } from './http/seo.js';
 import { ogImage } from './http/og.js';
 import { avatarImage } from './http/avatar.js';
 import { validLook } from '../shared/wardrobe.js';
@@ -71,6 +72,10 @@ async function handle(req, res) {
   if (file) return serveFile(req, res, path, file);
   if (path === '/robots.txt') return reply(req, res, 200, robots(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
   if (path === '/sitemap.xml') return reply(req, res, 200, await sitemap(), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+  if (path === '/llms.txt') return reply(req, res, 200, llms(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+  // One address for each page: common misspellings and extra slashes go to the real one.
+  const real = path === '/llm.txt' ? '/llms.txt' : path === '/index.html' ? '/' : /^\/[^/\\].*\/$/.test(url.pathname) ? path : null;
+  if (real) { res.writeHead(301, { location: real + url.search }); return res.end(); }
   const look = /^\/avatar\/([0-9a-z]{12})(-face)?\.webp$/.exec(path);
   if (look) {
     if (!validLook(look[1])) { res.writeHead(404); return res.end(); }

@@ -65,6 +65,10 @@ A look is a 12-letter code (`shared/wardrobe.js`). The server stacks the pieces 
 
 Download cards use the two backgrounds, green and black, in `public/cards`. Their text positions are in `src/cards/card.js`.
 
+## Search engines and AI assistants
+
+`server/http/seo.js` writes `/sitemap.xml`, `/robots.txt`, `/llms.txt` and the structured data on every public page. The words of the rules, privacy and terms pages are in `shared/info.js`. Change `UPDATED` there when they change.
+
 ## Brand page
 
 `/brand` offers the logos and colours. `node scripts/brand.js` makes the files in `public/brand` from `shared/logo.js`.
