@@ -219,7 +219,7 @@ test('with nobody free, a guest practises against the computer', async ({ browse
   await expect(p.locator('.page')).toContainText('no points were counted');
   await expect(p.getByRole('button', { name: 'Report Player' })).toHaveCount(0);
   await snap(p, 'practice-result', true);
-  await p.getByRole('button', { name: 'Practise Again' }).click();
+  await p.getByRole('button', { name: 'Play Again' }).click();
   await expect(p.locator('.versus')).toContainText('Computer player');
   expect(p.problems.filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
   await p.context().close();

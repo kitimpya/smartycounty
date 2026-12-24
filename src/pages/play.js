@@ -38,7 +38,7 @@ function searching() {
 }
 
 /* ---- Matched and countdown ---- */
-const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : match.mode === 'practice' ? html`<span class="tag">Practice</span>` : html`<span class="tag">Friendly, unranked</span>`);
+const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : match.mode === 'practice' ? '' : html`<span class="tag">Friendly, unranked</span>`);
 function versus(extra) {
   render(el, html`<div class="narrow stage center" style="width:min(760px,100% - 28px)"><p class="muted">${categoryById(match.category).name} ${badge()}</p>
     <div class="versus"><div class="patch">${figure(me().avatar, 150)}<strong>${me().username}</strong><span class="muted with-flag">${flag(me().county)}${me().county}</span></div><em>vs</em><div class="patch">${figure(them().avatar, 150)}<strong>${them().username}</strong><span class="muted with-flag">${flag(them().county)}${them().county}</span></div></div>${extra}</div>`);
@@ -127,14 +127,14 @@ function finished() {
   const line = (k, v, c = '') => html`<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`;
   const why = o.abandoned ? `${o.username} left the match.` : r.abandoned ? 'You left the match.' : '';
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
-    <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : practice ? html`<span class="tag">Practice</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
+    <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : practice ? '' : html`<span class="tag">Friendly, unranked</span>`}</p></div>
     <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${practice ? '' : flag(o.county)}${o.county}</span></div></div></div>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
-      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : practice ? html`<p class="muted">This was a practice match, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
+      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : practice ? html`<p class="muted">This match was unranked, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
-      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Practise Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
+      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Play Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
       ${practice ? '' : html`<button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
       <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>
       <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button>`}</div></div>
@@ -182,7 +182,7 @@ function onMessage(m) {
       if (match?.matchId !== m.matchId) { marks = []; result = null; }
       match = m;
       if (m.mode !== 'ranked' && m.mode !== 'practice') want = null;
-      if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); play('match'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : m.mode === 'practice' ? 'Get ready to practise' : 'You are both here'}</p>`); }
+      if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); play('match'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : m.mode === 'practice' ? 'Get ready to play' : 'You are both here'}</p>`); }
       send({ t: 'im_ready' });
       return;
     case 'countdown': return countdown(m.startAt);
