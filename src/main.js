@@ -24,6 +24,7 @@ const ROUTES = [
   [/^\/county\/(?<slug>[\w-]+)$/, lazy(boards, 'county')],
   [/^\/r\/(?<slug>\w+)$/, lazy(() => import('./pages/result.js'))],
   [/^\/how-to-play$/, lazy(info, 'howTo')],
+  [/^\/donate$/, lazy(() => import('./pages/donate.js'))],
   [/^\/privacy$/, lazy(info, 'privacy')],
   [/^\/terms$/, lazy(info, 'terms')],
   [/^\/admin$/, lazy(() => import('./pages/admin.js'))],
@@ -39,7 +40,7 @@ async function show(first) {
     for (const [re, load] of ROUTES) { const m = re.exec(path); if (m) { found = await load(); params = m.groups ?? {}; break; } }
   } catch { if (mine === turn) toast('That page did not load. Check your connection.', { label: 'Try again', run: () => location.reload() }); return; }
   if (mine !== turn) return;
-  if (path !== '/play') music(path === '/admin' ? null : /^\/(me|join|u\/|r\/)/.test(path) ? 'sunset' : 'savanna');
+  if (path !== '/play') music(path === '/admin' ? null : /^\/(me|join|u\/|r\/)/.test(path) ? 'savanna' : 'anthem');
   page?.leave?.();
   page = found;
   if (!first) { document.title = `${found.title} | County Battle`; if (path === '/') document.title = "County Battle — Kenya's Smartest County Quiz Game"; }

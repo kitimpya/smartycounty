@@ -71,6 +71,10 @@ ul, ol { padding: 0; list-style: none; }
 #who { max-width: 190px; } #who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foot { border-top: 1.5px dashed var(--seam); padding: 26px 0 34px; color: var(--muted); font-size: .9rem; } .foot .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; } .foot nav { display: flex; flex-wrap: wrap; gap: 6px 22px; } .foot a { padding: 4px 0; }
 
+.made { display: block; margin-top: 4px; } .made a { color: var(--text); font-weight: 700; } .foot .give { color: var(--on-lime); background: var(--lime); font-weight: 750; text-decoration: none; padding: 5px 15px; border-radius: 99px; }
+.donate-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; } .donate-top .figure { filter: drop-shadow(0 10px 12px rgb(0 0 0 / .4)); }
+.amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .amount { min-height: 66px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card-2); font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; } .amount small { display: block; font-size: .74rem; font-weight: 600; letter-spacing: 0; color: var(--muted); } .amount[aria-checked=true] { background: var(--lime); color: var(--on-lime); border-color: var(--lime); } .amount[aria-checked=true] small { color: inherit; }
+
 /* ---- Home ---- */
 .hero { text-align: center; padding-block: clamp(34px, 6vw, 64px) 0; }
 .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: .16em; font-weight: 750; font-size: .85rem; }
@@ -117,7 +121,7 @@ tr.top td:first-child { color: var(--gold); font-weight: 800; } tr.me td { backg
 .loading { color: var(--muted); padding: 40px 0; text-align: center; }
 
 /* ---- Characters, badges and trophies ---- */
-.art { display: block; flex: none; object-fit: contain; } .avatar { border-radius: 50%; background: radial-gradient(circle at 40% 28%, #2c8a55, #0a2a18); } .figure.mid { margin: 0 auto 12px; }
+.art { display: block; flex: none; object-fit: contain; } .avatar { border-radius: 50%; background: radial-gradient(circle at 40% 28%, #2c8a55, #0a2a18); } .art.mid { margin: 0 auto 12px; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; } .face { display: inline-flex; align-items: center; gap: 10px; } #who { gap: 8px; }
 .mini.faces li { grid-template-columns: 22px 34px minmax(0, 1fr) auto; min-height: 56px; }
 .shelf { display: flex; flex-wrap: wrap; gap: 14px 22px; } .shelf figure { margin: 0; width: 116px; display: grid; justify-items: center; text-align: center; gap: 6px; } .shelf figcaption { font-weight: 700; font-size: .88rem; line-height: 1.25; } .shelf small { display: block; color: var(--muted); font-weight: 500; }

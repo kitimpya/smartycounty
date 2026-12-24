@@ -11,6 +11,7 @@ import { randomCharacter, validLook } from '../../shared/wardrobe.js';
 import { parseSocialUrl, parseWebsite, PLATFORM_NAMES } from '../../shared/social.js';
 import { guestName } from '../../shared/names.js';
 import { config } from '../config.js';
+import { welcome } from '../email.js';
 import { countyById, countyBySlug } from '../../shared/counties.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, PERIODS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 
@@ -61,6 +62,7 @@ export const routes = {
     if (!ctx.user) fail(401, 'Sign in first.');
     const profile = await profileFor(ctx.user.userId);
     if (!profile) return [{ profile: null, admin: await isAdmin(ctx.user) }];
+    if (!profile.welcomed_at && !ctx.user.anonymous && ctx.user.email && await one('update profiles set welcomed_at = now() where id = $1 and welcomed_at is null returning id', [profile.id])) welcome(ctx.user.email, profile.username, profile.id);
     const social = await many('select platform, handle, url, is_verified as verified, verification_code as code, verification_requested_at as requested from social_accounts where profile_id = $1', [profile.id]);
     const cfg = await gameConfig();
     const appeal = profile.status === 'active' ? null : await one('select status, created_at from account_appeals where profile_id = $1 order by created_at desc limit 1', [profile.id]);

@@ -8,7 +8,7 @@ beforeAll(async () => {
   db = made.db;
   auth = await startAuth(db, 4101);
   paystack = await startPaystack(4102);
-  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url } });
+  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: paystack.url } });
 });
 afterAll(async () => { await app?.stop(); auth?.close(); paystack?.close(); await db?.end(); });
 
@@ -203,10 +203,34 @@ describe('security', () => {
     expect((await hook(good)).status).toBe(200);
     expect(await site()).toBe('https://www.duka.co.ke');
     expect((await db.query("select count(*)::int n from payments where status = 'paid'")).rows[0].n).toBe(1);
+    await pause(200);
+    expect(paystack.mail.filter((x) => x.to[0] === 'duka@example.com' && /website/.test(x.subject))).toHaveLength(1);
     expect((await post('website/pay', body)).status).toBe(409);
     expect((await p.call('me', { method: 'PATCH', body: { website: 'duka-mpya.co.ke' }, as })).status).toBe(200);
     expect(await site()).toBe('https://duka-mpya.co.ke');
     [p, other].forEach((x) => x.ws.close());
+  });
+  it('takes donations from anyone and thanks them once', async () => {
+    const send = async (path, body) => { const r = await fetch(`${app.url}/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
+    for (const bad of [{ amount: 5, email: 'a@b.co' }, { amount: 99.5, email: 'a@b.co' }, { amount: 1e7, email: 'a@b.co' }, { amount: 200, email: 'nope' }, { amount: 'x', email: 'a@b.co' }]) expect((await send('donate', bad)).status, JSON.stringify(bad)).toBe(400);
+    const { data } = await send('donate', { amount: 500, email: 'rafiki@example.com' }), ref = data.url.split('/').pop();
+    expect(ref).toMatch(/^cd-/);
+    expect(paystack.orders.get(ref)).toMatchObject({ amount: 50000, currency: 'KES' });
+    expect((await send('donate/confirm', { reference: ref })).data.status).toBe('pending');
+    paystack.orders.get(ref).status = 'success';
+    const both = await Promise.all([send('donate/confirm', { reference: ref }), send('donate/confirm', { reference: ref })]);
+    expect(both.map((x) => x.data)).toEqual([{ status: 'paid', amount: 500 }, { status: 'paid', amount: 500 }]);
+    await pause(200);
+    const mail = paystack.mail.filter((x) => x.to[0] === 'rafiki@example.com');
+    expect(mail).toHaveLength(1);
+    expect(mail[0]).toMatchObject({ from: 'County Battle <hello@countybattle.co.ke>', subject: 'Asante for your donation' });
+    expect((await send('donate/confirm', { reference: `cd-${'0'.repeat(24)}` })).status).toBe(404);
+  });
+  it('sends one welcome email when a guest registers', async () => {
+    const p = await player('Karibu', 20), as = await auth.sign(p.userId, { is_anonymous: false, email: 'karibu@example.com' });
+    await p.call('me'); await Promise.all([p.call('me', { as }), p.call('me', { as })]); await pause(200);
+    expect(paystack.mail.filter((x) => x.to[0] === 'karibu@example.com').map((x) => x.subject)).toEqual(['Karibu, Karibu']);
+    p.ws.close();
   });
   it('refuses forged tokens, other websites and visitors', async () => {
     const forged = 'eyJhbGciOiJub25lIn0.' + Buffer.from('{"sub":"x"}').toString('base64url') + '.';

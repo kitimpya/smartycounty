@@ -73,6 +73,7 @@ export function usernameFrom({ handle, needsUsername }) {
 }
 
 export const WEBSITE_PRICE = 149; // Ksh, paid once
+export const DONATION = { min: 20, max: 100000, choices: [50, 100, 200, 500, 1000, 2500] }; // Ksh
 // Checks a website address people pay to show. Only plain https sites on a real domain.
 export function parseWebsite(input) {
   let raw = String(input ?? '').trim();

@@ -90,7 +90,8 @@ function reveal(m) {
   const my = m.picks[match.you], their = m.picks[1 - match.you];
   match.players.forEach((p, i) => { p.score = m.scores[i]; });
   marks[m.index] = my.correct ? 'right' : 'wrong';
-  play(my.correct ? 'correct' : 'wrong');
+  const run = marks.slice(0, m.index + 1).reverse().findIndex((x) => x !== 'right'), row = run < 0 ? m.index + 1 : run;
+  play(my.correct ? 'correct' : 'wrong', 1, my.correct ? [0, 0, 2, 4, 7, 9][row] ?? 9 : 0);
   $('#answers')?.classList.add('shown');
   $$('.answer').forEach((b, i) => {
     b.disabled = true;

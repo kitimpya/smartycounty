@@ -2,7 +2,7 @@
 import { store } from './dom.js';
 import { LOOPS } from './loops.js';
 
-let ctx, musicOut, fxOut, on = store.get('sound') !== false, wanted = 'savanna', now = null, turn = 0;
+let ctx, musicOut, fxOut, on = store.get('sound') !== false, wanted = 'anthem', now = null, turn = 0;
 const files = new Map();
 const load = (name) => {
   if (!files.has(name)) files.set(name, fetch(`/audio/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b)).catch((e) => { files.delete(name); throw e; }));
@@ -29,18 +29,22 @@ function fade(track, seconds) {
   track.gain.gain.setTargetAtTime(0, ctx.currentTime, seconds / 3);
   setTimeout(() => { track.sources.forEach((s) => { try { s.stop(); } catch { /* already over */ } }); track.gain.disconnect(); }, seconds * 1500);
 }
-async function start() {
-  const name = wanted, mine = ++turn;
+// After two passes the home page swaps between two tracks, because even a good tune wears out.
+const OTHER = { anthem: 'savanna' };
+async function start(pick) {
+  const name = pick ?? wanted, mine = ++turn;
   if (now) { fade(now, 1.2); now = null; }
   if (!name) return;
   let buffer;
   try { buffer = await load(name); } catch { return; }
   if (mine !== turn || !on) return;
-  const track = { name, gain: ctx.createGain(), sources: [] };
+  const track = { name: wanted, gain: ctx.createGain(), sources: [] };
   track.gain.gain.value = 0; track.gain.gain.setTargetAtTime(1, ctx.currentTime, 0.7); track.gain.connect(musicOut);
   // Each pass starts exactly one loop after the last, while the old one rings out underneath.
   let at = ctx.currentTime + 0.08;
+  let passes = 0;
   const next = () => {
+    if (++passes > (pick ? 1 : 2) && (pick || OTHER[name])) { fade(track, 3); now = null; start(pick ? undefined : OTHER[name]); return; }
     const s = ctx.createBufferSource();
     s.buffer = buffer; s.connect(track.gain); s.start(at);
     track.sources = [...track.sources.slice(-1), s];
@@ -51,11 +55,12 @@ async function start() {
   now = track;
 }
 export function music(name) { wanted = name; if (ctx && on && now?.name !== name) start(); }
-export async function play(name, volume = 1) {
+// raise: semitones up, so each right answer in a row sounds a little brighter.
+export async function play(name, volume = 1, raise = 0) {
   if (!on || !ctx || ctx.state !== 'running') return;
   try {
     const b = await load(`fx-${name}`), s = ctx.createBufferSource(), g = ctx.createGain();
-    g.gain.value = volume; s.buffer = b; s.connect(g).connect(fxOut); s.start();
+    g.gain.value = volume; s.buffer = b; s.playbackRate.value = 2 ** (raise / 12); s.connect(g).connect(fxOut); s.start();
     if (b.duration > 2 && now) { const m = musicOut.gain; m.cancelScheduledValues(ctx.currentTime); m.setTargetAtTime(0.16, ctx.currentTime, 0.12); m.setTargetAtTime(0.5, ctx.currentTime + b.duration - 1.4, 0.7); } // music steps back
   } catch { /* a missing sound never stops the game */ }
 }

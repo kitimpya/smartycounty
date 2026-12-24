@@ -11,16 +11,18 @@ You need the Supabase project and somewhere that runs Docker or Node 22 continuo
 1. **Turn on guest sign-in.** Supabase > Authentication > Sign In / Providers > *Allow anonymous sign-ins*. Nobody can create a profile until this is on.
 2. **Raise the sign-up limit.** Supabase > Authentication > Rate Limits > *Anonymous sign-ins*. The default is low per IP address, and many Kenyan phones share one address.
 3. **Set your address.** Supabase > Authentication > URL Configuration. Put your website address in *Site URL* and add `https://your-domain/me` to *Redirect URLs*. Email sign-in links need this.
-4. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
-5. **Set the environment variables** below.
-6. **Run one copy only.** The matchmaking queue and live matches are held in memory, so two copies would be two separate games.
+4. **Send sign-in emails through Resend.** Supabase > Authentication > Emails > SMTP Settings. Host `smtp.resend.com`, port `465`, username `resend`, password a Resend API key, sender `hello@countybattle.co.ke`. Supabase's own sender only allows a few emails an hour. Paste `supabase/email-templates/link.html` into the *Magic Link*, *Confirm signup* and *Change Email Address* templates.
+5. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
+6. **Set the environment variables** below.
+7. **Run one copy only.** The matchmaking queue and live matches are held in memory, so two copies would be two separate games.
 
 | Variable | Needed | What it is |
 |---|---|---|
 | `DATABASE_URL` | Yes | Supabase > Connect > *Session pooler* address, with your database password. Secret. |
 | `SUPABASE_URL` | Yes | `https://hiveghvmqjwznxuenuic.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | See `.env.example`. Safe to publish. |
-| `PAYSTACK_SECRET_KEY` | For website links | From Paystack > Settings > API Keys. Set the webhook there to `https://www.countybattle.co.ke/api/paystack/webhook`. Without the key, the option is hidden. |
+| `PAYSTACK_SECRET_KEY` | For donations and website links | From Paystack > Settings > API Keys. Set the webhook there to `https://www.countybattle.co.ke/api/paystack/webhook`. Without the key, the option is hidden. |
+| `RESEND_API_KEY` | For emails | Resend > API Keys, *Sending access* only. Sends the welcome email, donation thanks and receipts from `hello@countybattle.co.ke`. |
 | `PUBLIC_URL` | Yes | The address people type, such as `https://www.countybattle.co.ke`. Live play fails if it is wrong. |
 | `HASH_SECRET` | Yes | Any long random text. Scrambles IP addresses. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Before launch | Free human check from Cloudflare. Without them, scripts can create profiles. |

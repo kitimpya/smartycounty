@@ -53,7 +53,7 @@ export function parseCsv(text) {
 }
 
 const admin = {
-  'GET payments': async ({ q }) => many(`select y.reference, y.amount / 100 as amount, y.status, y.channel, y.website, coalesce(y.paid_at, y.created_at) as at, p.id as profile_id, p.username, p.website is not null as shown, count(*) over ()::int as total
+  'GET payments': async ({ q }) => many(`select y.kind, y.reference, y.amount / 100 as amount, y.status, y.channel, y.website, coalesce(y.paid_at, y.created_at) as at, p.id as profile_id, p.username, p.website is not null as shown, count(*) over ()::int as total
     from payments y left join profiles p on p.id = y.profile_id where $1 = 'all' or y.status = 'paid' order by y.created_at desc limit 25 offset $2`, [q.get('show') === 'all' ? 'all' : 'paid', (Math.max(1, Number(q.get('page')) || 1) - 1) * 25]),
   'POST players/:id/website': async (ctx) => {
     await change(ctx, 'website.remove', id(ctx.p.id), {}, (c) => c.query('update profiles set website = null where id = $1', [ctx.p.id]));
@@ -66,7 +66,7 @@ const admin = {
       (select count(*)::int from player_reports where status = 'open') as player_reports, (select count(*)::int from question_reports where status = 'open') as question_reports,
       (select count(*)::int from account_appeals where status = 'open') as appeals, (select count(*)::int from social_accounts where verification_requested_at is not null and not is_verified) as verifications,
       (select count(*)::int from matches where flags <> '{}' and reviewed_at is null) as flagged,
-      (select count(*)::int from payments where status = 'paid') as sales, (select coalesce(sum(amount), 0)::int / 100 from payments where status = 'paid') as income`);
+      (select count(*)::int from payments where status = 'paid' and kind = 'website') as sales, (select count(*)::int from payments where status = 'paid' and kind = 'donation') as gifts, (select coalesce(sum(amount), 0)::int / 100 from payments where status = 'paid') as income`);
     const ping = Date.now() - t;
     const days = await many(`select d::date::text as day,
         (select count(*)::int from matches m where m.status in ('completed','abandoned') and (m.created_at at time zone 'Africa/Nairobi')::date = d::date) as matches,

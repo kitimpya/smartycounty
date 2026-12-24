@@ -8,7 +8,7 @@ test.beforeAll(async () => {
   const made = await createDatabase();
   db = made.db;
   auth = await startAuth(db, 4201);
-  app = await startServer({ port: 4200, databaseUrl: made.url, supabaseUrl: auth.base });
+  app = await startServer({ port: 4200, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_x' } });
 });
 test.afterAll(async () => { await app?.stop(); auth?.close(); await db?.end(); });
 const snap = (page, name, fullPage) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage });
@@ -137,7 +137,7 @@ test('every page opens, fits its screen and has no errors', async ({ browser }) 
   for (const width of [360, 768, 1280]) {
     const p = await visitor(browser, { viewport: { width, height: 800 }, colorScheme: 'light' });
     if (width === 768) await p.addInitScript(() => localStorage.setItem('sc.theme', 'light'));
-    for (const path of ['/', '/how-to-play', '/leaderboards', '/leaderboards?period=week', '/category/mathematics', '/leaderboards/players', '/leaderboards/streaks', '/county/nyeri', '/u/MathKing254', `/r/${slug}`, '/join', '/privacy', '/terms', '/nothing-here']) {
+    for (const path of ['/', '/how-to-play', '/leaderboards', '/leaderboards?period=week', '/category/mathematics', '/leaderboards/players', '/leaderboards/streaks', '/county/nyeri', '/u/MathKing254', `/r/${slug}`, '/join', '/donate', '/privacy', '/terms', '/nothing-here']) {
       await p.goto(app.url + path);
       await p.waitForLoadState('networkidle');
       expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);

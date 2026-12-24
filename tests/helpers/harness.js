@@ -64,9 +64,10 @@ export async function startServer({ port, databaseUrl, supabaseUrl, env = {} }) 
 
 // Stands in for Paystack. Orders stay unpaid until a test calls pay().
 export async function startPaystack(port) {
-  const orders = new Map();
+  const orders = new Map(), mail = [];
   const server = createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json');
+    if (req.url === '/emails') { let raw = ''; for await (const c of req) raw += c; mail.push(JSON.parse(raw)); return res.end('{"id":"1"}'); } // Resend
     if (req.headers.authorization !== 'Bearer sk_test_pretend') { res.statusCode = 401; return res.end('{"status":false,"message":"Invalid key"}'); }
     if (req.url === '/transaction/initialize') {
       let raw = ''; for await (const c of req) raw += c;
@@ -75,10 +76,10 @@ export async function startPaystack(port) {
     }
     const o = orders.get(req.url.split('/').pop());
     if (!o) { res.statusCode = 404; return res.end('{"status":false,"message":"Not found"}'); }
-    return res.end(JSON.stringify({ status: true, data: { reference: o.reference, status: o.status, amount: o.amount, currency: o.currency, channel: 'mobile_money' } }));
+    return res.end(JSON.stringify({ status: true, data: { reference: o.reference, status: o.status, amount: o.amount, currency: o.currency, channel: 'mobile_money', customer: { email: o.email } } }));
   });
   await new Promise((r) => server.listen(port, r));
-  return { orders, url: `http://localhost:${port}`, close: () => server.close() };
+  return { orders, mail, url: `http://localhost:${port}`, close: () => server.close() };
 }
 
 // A player with no browser: signs up, connects and plays by rule.

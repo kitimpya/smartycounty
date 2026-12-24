@@ -5,7 +5,7 @@ const env = process.env;
 if (env.NODE_ENV !== 'production') { try { process.loadEnvFile?.(); } catch { /* no .env file */ } }
 
 // Forgives values pasted with spaces or quote marks around them.
-for (const k of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PUBLIC_URL', 'PAYSTACK_SECRET_KEY', 'HASH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) if (env[k]) env[k] = env[k].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+for (const k of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PUBLIC_URL', 'PAYSTACK_SECRET_KEY', 'RESEND_API_KEY', 'MAIL_FROM', 'HASH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) if (env[k]) env[k] = env[k].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
 const missing = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'].filter((k) => !env[k]);
 if (missing.length) { console.error(`Add ${missing.length > 1 ? 'these environment variables' : 'this environment variable'}, then deploy again: ${missing.join(', ')}. The README says where to find each one.`); process.exit(1); }
 const need = (key) => env[key];
@@ -39,6 +39,10 @@ export const config = {
   // Paystack takes the Ksh 149 for website links. Without the key, that option is hidden.
   paystackSecret: env.PAYSTACK_SECRET_KEY || '',
   paystackUrl: url('PAYSTACK_API_URL', 'https://api.paystack.co'),
+  // Resend sends the welcome email and receipts. The address must belong to a domain verified in Resend.
+  resendKey: env.RESEND_API_KEY || '',
+  resendUrl: url('RESEND_API_URL', 'https://api.resend.com'),
+  mailFrom: env.MAIL_FROM || 'County Battle <hello@countybattle.co.ke>',
   // Google Tag Manager. Set GTM_ID to nothing to switch analytics off. It never runs on a test address.
   gtmId: env.GTM_ID ?? 'GTM-W86T78QV',
   // Turns IP addresses into codes that cannot be read back. Set it, or the codes change on every restart.
@@ -50,6 +54,7 @@ config.origins = new Set([config.publicUrl, ...config.allowedOrigins]);
 if (config.production) {
   if (/localhost|127\.0\.0\.1/.test(config.publicUrl)) console.warn('PUBLIC_URL points at localhost. Share links and live play will use the wrong address.');
   if (!config.turnstileSecret) console.warn('Turnstile keys are not set. New profiles are created without a human check.');
-  if (!config.paystackSecret) console.warn('PAYSTACK_SECRET_KEY is not set. Players cannot buy website links.');
+  if (!config.paystackSecret) console.warn('PAYSTACK_SECRET_KEY is not set. Donations and website links are closed.');
+  if (!config.resendKey) console.warn('RESEND_API_KEY is not set. Welcome emails and receipts are not sent.');
   if (!env.HASH_SECRET) console.warn('HASH_SECRET is not set. Duplicate-account checks reset on every restart.');
 }

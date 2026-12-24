@@ -37,6 +37,7 @@ const PAGES = [
       { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'County Battle', url: config.publicUrl + '/', applicationCategory: 'GameApplication', operatingSystem: 'Any', description: HOME.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'KES' } }],
   })],
   [/^\/how-to-play$/, async () => plain('How to play', 'Pick your county, meet a real opponent and answer five questions. Every correct answer earns 3 points for your county.')],
+  [/^\/donate$/, async () => plain('Donate', 'Help keep County Battle free for all 47 counties. Donate any amount with M-Pesa, Airtel Money or card.')],
   [/^\/privacy$/, async () => plain('Privacy policy', 'What County Battle stores about you, why, and how to delete it.')],
   [/^\/terms$/, async () => plain('Terms of use', 'The rules for playing on County Battle.')],
   [/^\/(join|me|play|admin)$/, async (m) => plain({ join: 'Create your profile', me: 'My dashboard', play: 'Play', admin: 'Admin' }[m[1]], HOME.description, true)],
@@ -93,7 +94,7 @@ export async function renderPage(path) {
     ...Object.entries({ 'og:type': 'website', 'og:site_name': 'County Battle', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': 675 }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
     ...Object.entries({ 'twitter:card': 'summary_large_image', 'twitter:title': page.ogTitle ?? page.title, 'twitter:description': page.description, 'twitter:image': image }).map(([k, v]) => `<meta name="${k}" content="${esc(v)}">`),
     ...(page.ld ?? []).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
-    `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl })}</script>`,
+    `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl, pay: !!config.paystackSecret })}</script>`,
     path === '/' ? `<script type="application/json" id="boot">${JSON.stringify(await home()).replace(/</g, '\\u003c')}</script>` : '',
     '<meta name="google-site-verification" content="9NLwsJqIe8cWYdioQ0BNyyqeawU3xG2feqXT98BeG8g">',
     config.gtmId && path !== '/admin' ? `<script defer src="/analytics.js" data-id="${config.gtmId}"></script>` : '',
@@ -106,7 +107,7 @@ export async function renderPage(path) {
 
 export async function sitemap() {
   const people = await many("select username from profiles where status = 'active' and allow_indexing order by last_seen_at desc limit 5000");
-  const paths = ['/', '/how-to-play', '/leaderboards', '/leaderboards/players', '/leaderboards/streaks', '/privacy', '/terms', ...CATEGORIES.map((c) => `/category/${c.slug}`), ...COUNTIES.map((c) => `/county/${c.slug}`), ...people.map((p) => `/u/${p.username}`)];
+  const paths = ['/', '/how-to-play', '/donate', '/leaderboards', '/leaderboards/players', '/leaderboards/streaks', '/privacy', '/terms', ...CATEGORIES.map((c) => `/category/${c.slug}`), ...COUNTIES.map((c) => `/county/${c.slug}`), ...people.map((p) => `/u/${p.username}`)];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `<url><loc>${esc(config.publicUrl + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 }
 export const robots = () => `User-agent: *\nDisallow: /api/\nDisallow: /admin\nDisallow: /me\nDisallow: /play\nAllow: /\n\nSitemap: ${config.publicUrl}/sitemap.xml\n`;
