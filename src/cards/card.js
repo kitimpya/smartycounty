@@ -16,8 +16,18 @@ export const STYLES = {
 
 const person = (code) => `/avatar/${validLook(code) ? code : DEFAULT_LOOK}.webp`;
 const pictures = new Map();
+// A picture that stalls or fails is asked for once more before giving up.
+async function fetchPicture(src, tries = 2) {
+  const i = new Image();
+  let timer;
+  try {
+    i.src = src;
+    await Promise.race([i.decode(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('The card is taking too long. Check your connection and try again.')), 7000); })]);
+    return i;
+  } catch (e) { if (tries > 1) return fetchPicture(src, tries - 1); throw e.name === 'EncodingError' ? new Error('A picture for the card did not load. Try again.') : e; } finally { clearTimeout(timer); }
+}
 function picture(src) {
-  if (!pictures.has(src)) pictures.set(src, (async () => { const i = new Image(); i.src = src; await i.decode(); return i; })().catch((e) => { pictures.delete(src); throw e; }));
+  if (!pictures.has(src)) pictures.set(src, fetchPicture(src).catch((e) => { pictures.delete(src); throw e; }));
   return pictures.get(src);
 }
 let fonts;
@@ -112,7 +122,8 @@ export async function paintCard(card, size, style = 'green') {
   text(`Check it: ${SITE_HOST}/r/${card.slug}`, pad, H - (tall ? 70 : wide ? 34 : 40), tall ? 34 : wide ? 24 : 27, 'bold', S.ink, 'left', W * 0.75);
   return canvas;
 }
-export const drawCard = async (card, size, style) => {
-  const canvas = await paintCard(card, size, style);
-  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('The card could not be made. Try again.'))), 'image/jpeg', 0.92));
-};
+// canvas.toBlob waits for the browser to be idle, which can take seconds, so the picture is converted directly.
+export async function drawCard(card, size, style) {
+  const [, data] = (await paintCard(card, size, style)).toDataURL('image/jpeg', 0.92).split(',');
+  return new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+}
