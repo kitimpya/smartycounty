@@ -173,10 +173,19 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await snap(a, 'challenge');
   expect(await (await fetch(a.url())).text()).toContain('from Nakuru has challenged you');
   await expect(a.locator('#link')).toContainText('/c/');
-  await b.goto(a.url());
-  await b.getByRole('button', { name: 'Accept the challenge' }).click();
+  const link = a.url();
+  await a.goto('about:blank'); // off to WhatsApp to send it
+  await b.goto(link); // opening the link is enough, only the county is asked
   await b.getByLabel('Your county').selectOption({ label: 'Lamu' });
   await b.getByRole('button', { name: 'Start playing' }).click();
+  await expect(b.locator('#wait-note')).toContainText('not on County Battle right now');
+  await expect(b.getByRole('button', { name: /WhatsApp/ })).toHaveCount(0);
+  await snap(b, 'friend-waiting');
+  await a.goto(`${app.url}/leaderboards`); // back, on any page: the pop-up is there
+  await expect(a.locator('dialog')).toContainText('accepted your challenge');
+  await a.waitForTimeout(500);
+  await snap(a, 'friend-here');
+  await a.getByRole('button', { name: 'Accept and play' }).click();
   await Promise.all([a, b].map((p) => expect(p.locator('.q')).toBeVisible({ timeout: 20000 })));
   await answer(a, true); await answer(b, false);
   await expect(a.locator('.mid')).toContainText('Question 2', { timeout: 10000 });
@@ -188,7 +197,32 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await a.getByRole('button', { name: 'Play with a Friend' }).click();
   await expect(a.getByRole('heading', { name: 'Send this link to a friend' })).toBeVisible();
   await b.goto(a.url());
+  await a.getByRole('button', { name: 'Accept and play' }).click();
   await Promise.all([a, b].map((p) => expect(p.locator('.versus')).toBeVisible({ timeout: 15000 })));
+});
+
+test('with nobody free, a guest practises against the computer', async ({ browser }) => {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  await p.goto(app.url);
+  await p.getByLabel('Your county').fill('Kwale');
+  await p.getByRole('option', { name: 'Kwale' }).click();
+  await p.getByRole('button', { name: 'Play a Stranger' }).click();
+  await expect(p.locator('.versus')).toContainText('Computer player', { timeout: 15000 });
+  await p.waitForTimeout(900);
+  await snap(p, 'practice-versus');
+  for (let i = 0; i < 5; i++) {
+    await expect(p.locator('.mid')).toContainText(`Question ${i + 1} of 5`, { timeout: 20000 });
+    if (i === 0) await snap(p, 'practice-battle');
+    await p.locator('.answer').first().click();
+  }
+  await expect(p.locator('.verdict')).toBeVisible({ timeout: 20000 });
+  await expect(p.locator('.page')).toContainText('no points were counted');
+  await expect(p.getByRole('button', { name: 'Report Player' })).toHaveCount(0);
+  await snap(p, 'practice-result', true);
+  await p.getByRole('button', { name: 'Practise Again' }).click();
+  await expect(p.locator('.versus')).toContainText('Computer player');
+  expect(p.problems.filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
+  await p.context().close();
 });
 
 test('two guests who picked different quizzes still find each other, without logging in', async ({ browser }) => {

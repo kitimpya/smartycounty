@@ -87,7 +87,7 @@ export function llms() {
 - Language: English. Works in any phone or computer browser, with no app to install.
 - Price: free. Donations are optional. Players can buy one website link for their profile for Ksh 149, paid once. It gives no advantage in the game.
 - Accounts: optional. Guests get a ready-made name and character, and can register later to keep their scores.
-- Opponents are real people. There are no bots.
+- Ranked matches are always between real people. When nobody is free, a player can practise against a clearly labelled computer player. Practice is not saved and earns no points.
 - Categories: ${CATEGORIES.map((c) => c.name).join(', ')}.
 - Points: 3 for each correct answer, 3 more for winning, 1 each for a draw. The most in one match is 18. Points are never taken away for a wrong answer, and answering faster does not earn more.
 - Matches against strangers are ranked. Matches with a friend, through a shared link, are for fun and do not change points.

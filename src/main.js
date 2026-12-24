@@ -1,9 +1,9 @@
-import { html, render, $, $$, toast, store } from './lib/dom.js';
+import { html, render, $, $$, toast, store, dialog } from './lib/dom.js';
 import { api } from './lib/net.js';
-import { connect, listen } from './lib/live.js';
+import { connect, listen, send } from './lib/live.js';
 import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
-import { avatar } from './lib/art.js';
+import { avatar, figure, flag } from './lib/art.js';
 import { music, play, soundState, toggleSound, toggleMusic, toggleFx } from './lib/sound.js';
 import home from './pages/home.js';
 
@@ -123,6 +123,18 @@ document.addEventListener('submit', async (e) => {
   try { await fn(e.target, e); } catch (err) { toast(err.message || 'Something went wrong. Try again.'); } finally { if (b) b.disabled = false; }
 });
 
+// The friend opened the link you sent. One tap starts the match, on any page.
+async function friendHere(m) {
+  $('#friend-here')?.closest('dialog').close('gone');
+  play('match');
+  const title = document.title;
+  document.title = `${m.from} is here! | County Battle`;
+  const r = await dialog(html`<form class="stack" id="friend-here" style="text-align:center"><div style="margin:auto">${figure(m.avatar, 120)}</div><h2>${m.from} accepted your challenge</h2><p class="muted with-flag" style="justify-content:center">${flag(m.county)}${m.county}</p><p>${categoryById(m.category).name}. Ready to play?</p><button class="btn primary big" value="yes">Accept and play</button><button class="text-link" value="no">Not now</button></form>`);
+  if (document.title.startsWith(m.from)) document.title = title;
+  if (r?.button === 'yes') send({ t: 'accept_friend', code: m.code });
+  else if (r?.button === 'no') send({ t: 'decline_friend', code: m.code });
+}
+
 document.addEventListener('me', () => {
   const p = state.me?.profile, who = $('#who');
   who.href = p ? '/me' : '/join';
@@ -131,6 +143,9 @@ document.addEventListener('me', () => {
 });
 listen((m) => {
   if (m.t === 'matched' && location.pathname !== '/play') go('/play');
+  if (m.t === 'friend_here') friendHere(m);
+  if (m.t === 'friend_left' || m.t === 'matched') $('#friend-here')?.closest('dialog').close('gone');
+  if (m.t === 'looking' && !/^\/(play|admin|join|c\/)/.test(location.pathname)) toast(`${m.from} from ${m.county} is looking for an opponent.`, { label: 'Play', run: () => go(`/play?category=${m.category}&level=${m.difficulty}`) });
   if (m.t === 'invited') toast(`${m.from} challenges you to ${categoryById(m.category).name}.`, { label: 'Play', run: () => go(`/c/${m.code}`) });
   if (m.t === 'replaced') toast('County Battle is open in another tab.', { label: 'Use this one', run: () => location.reload() });
   if (m.t === 'restarting') toast('The game server is restarting. You will reconnect in a moment.');

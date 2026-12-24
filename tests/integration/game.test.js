@@ -78,13 +78,33 @@ describe('ranked matches', () => {
 });
 
 describe('who can play whom', () => {
-  it('keeps the same county, other categories and other levels apart', async () => {
-    const [p, same, cat, lvl] = await Promise.all([player('SameOne', 1), player('SameTwo', 1), player('OtherCat', 2), player('OtherLvl', 3)]);
-    p.queue('science'); same.queue('science'); cat.queue('geography'); lvl.queue('science', 'advanced');
-    await pause(4500);
-    expect([p, same, cat, lvl].some((x) => x.log.some((m) => m.t === 'matched'))).toBe(false);
-    [p, same, cat, lvl].forEach((x) => x.ws.close());
+  it('matches at once whatever the quiz, and people from one county only after a short wait', async () => {
+    const [p, same, other] = await Promise.all([player('SameOne', 1), player('SameTwo', 1), player('OtherCat', 2)]);
+    p.queue('science'); await p.wait('searching');
+    same.queue('science'); await same.wait('searching');
+    await pause(1000);
+    expect([p, same].some((x) => x.log.some((m) => m.t === 'matched'))).toBe(false);
+    const [m] = await Promise.all([p.wait('matched', undefined, 3000), (other.queue('geography', 'advanced'), other.wait('matched', undefined, 3000))]);
+    expect([m.mode, m.category, m.difficulty]).toEqual(['ranked', 'science', 'standard']); // the quiz of whoever waited longer
+    [p, same, other].forEach((x) => x.ws.close());
   });
+  it('offers practice against a labelled computer when nobody is free, and saves nothing', async () => {
+    const p = await player('Alone', 5);
+    const before = (await db.query('select count(*)::int n from matches')).rows[0].n;
+    p.queue('science');
+    const m = await p.wait('matched', undefined, 12000);
+    expect(m.mode).toBe('practice');
+    expect(m.players[1]).toMatchObject({ bot: true, county: 'Computer player' });
+    expect(m.players[1].username).toMatch(/ Bot$/);
+    const r = await p.wait('result');
+    expect(p.log.filter((x) => x.t === 'question').every((q) => !/correct|explanation/i.test(JSON.stringify(q)))).toBe(true);
+    expect(r.players[0].unanswered).toBe(5);
+    expect(r.players[1].correct + r.players[1].incorrect).toBe(5);
+    expect(r.slug).toBeUndefined();
+    expect((await db.query('select count(*)::int n from matches')).rows[0].n).toBe(before);
+    expect(await totals(p)).toMatchObject({ points: 0, matches: 0 });
+    p.ws.close();
+  }, 150000);
   it('stops at the daily limit', async () => {
     await db.query("update private.game_config set value = '0' where key = 'daily_ranked_limit'");
     await pause(31000);
@@ -144,7 +164,7 @@ describe('friends and rematches', () => {
   it('plays a private match and a rematch without touching the leaderboards', async () => {
     const [x, y] = await Promise.all([player('Friend1', 11), player('Friend2', 11)]);
     const { data } = await x.call('challenge', { method: 'POST', body: { category: 'geography', difficulty: 'standard' } });
-    const [r] = await playMatch(db, [x, y], [() => 'right', () => 'wrong'], async () => { x.send({ t: 'room', code: data.code }); await x.wait('room'); y.send({ t: 'room', code: data.code }); });
+    const [r] = await playMatch(db, [x, y], [() => 'right', () => 'wrong'], async () => { y.send({ t: 'room', code: data.code }); const knock = await x.wait('friend_here'); expect(knock.from).toBe('Friend2'); x.send({ t: 'accept_friend', code: data.code }); });
     expect(r.mode).toBe('friend');
     const [r2] = await playMatch(db, [x, y], [() => 'wrong', () => 'right'], async () => { x.send({ t: 'rematch' }); await y.wait('rematch_asked'); y.send({ t: 'rematch' }); });
     expect(r2.mode).toBe('rematch');
@@ -290,16 +310,6 @@ describe('security', () => {
     // A Supabase account that claims an admin's email is not enough.
     expect((await hit('admin/overview', null, await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'boss@example.com' }), 'GET')).status).toBe(404);
     for (const p of ['/', '/how-to-play', '/robots.txt', '/llms.txt']) expect(await (await fetch(app.url + p)).text(), p).not.toContain('/admin');
-  });
-  it('matches people from different quizzes once one of them has waited', async () => {
-    const [x, y] = await Promise.all([player('WideOne', 11), player('WideTwo', 12)]);
-    x.queue('science');
-    await pause(6500);
-    y.queue('geography', 'advanced');
-    const [m] = await Promise.all([x.wait('matched', undefined, 9000), y.wait('matched', undefined, 9000)]);
-    expect([m.category, m.difficulty]).toEqual(['geography', 'advanced']); // the newer player gets the quiz they chose
-    expect(x.log.some((z) => z.t === 'widened')).toBe(true);
-    [x, y].forEach((p) => p.ws.close());
   });
   it('keeps a private list of friends', async () => {
     const [x, y] = await Promise.all([player('FriendOne', 13), player('FriendTwo', 14)]);

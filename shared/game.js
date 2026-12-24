@@ -22,3 +22,5 @@ export const REACTIONS = ['GG', 'Umeweza!', 'Too easy.', 'Lucky guess!', 'Wow!',
 
 export const REPORT_PLAYER_REASONS = ['Offensive username', 'Impersonating someone', 'Suspected cheating', 'Something else'];
 export const REPORT_QUESTION_REASONS = ['Wrong answer marked correct', 'More than one right answer', 'Spelling or wording', 'Offensive', 'Something else'];
+// Shown in place of a county whenever the other side is the computer.
+export const COMPUTER = 'Computer player';

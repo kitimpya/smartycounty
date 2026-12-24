@@ -3,7 +3,7 @@ import { db, one, many, tx, gameConfig } from '../db.js';
 import { sendTo, players } from './hub.js';
 import { pickQuestions } from '../questions/index.js';
 import { countyById } from '../../shared/counties.js';
-import { POINTS, COUNTDOWN_MS, RECONNECT_MS, QUESTIONS_PER_MATCH } from '../../shared/game.js';
+import { COMPUTER, POINTS, COUNTDOWN_MS, RECONNECT_MS, QUESTIONS_PER_MATCH } from '../../shared/game.js';
 import { TIERS, need } from '../../shared/showcase.js';
 import { matchFinished } from '../rankings.js';
 import { createMatchShares } from '../share.js';
@@ -33,7 +33,7 @@ export class Match {
   other(seat) { return this.seats.find((s) => s !== seat); }
   tell(msg) { this.seats.forEach((s) => sendTo(s.id, msg)); }
   view() {
-    return this.seats.map((s) => ({ id: s.id, username: s.username, avatar: s.avatar, county: countyById(s.countyId).name, score: s.score, away: !!s.away }));
+    return this.seats.map((s) => ({ id: s.id, username: s.username, avatar: s.avatar, county: s.bot ? COMPUTER : countyById(s.countyId).name, bot: !!s.bot, score: s.score, away: !!s.away }));
   }
   intro(id) {
     return { t: 'matched', matchId: this.id ?? null, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, players: this.view(), you: this.seats.findIndex((s) => s.id === id) };
@@ -83,9 +83,9 @@ export class Match {
     this.state = 'countdown';
     this.startAt = Date.now() + LEAD_MS + COUNTDOWN_MS; // "0" lands here on both screens
     this.tell({ t: 'countdown', startAt: this.startAt });
-    db.query('update matches set started_at = to_timestamp($2 / 1000.0) where id = $1', [this.id, this.startAt]).catch(() => {});
+    if (this.mode !== 'practice') db.query('update matches set started_at = to_timestamp($2 / 1000.0) where id = $1', [this.id, this.startAt]).catch(() => {});
     this.timer = setTimeout(() => this.ask(0), this.startAt + GO_MS - Date.now());
-    this.seats.forEach((s) => { if (!players.has(s.id)) this.left(s.id); }); // dropped out just after saying ready
+    this.seats.forEach((s) => { if (!s.bot && !players.has(s.id)) this.left(s.id); }); // dropped out just after saying ready
   }
 
   question() {

@@ -13,7 +13,7 @@ import { KEYS, sudokuGrid } from '../lib/question.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 import '../styles/play.css';
 
-let widened = false, el, off, timers = [], match = null, result = null, want = null, phase = '', question = null, marks = [];
+let el, off, timers = [], match = null, result = null, want = null, phase = '', question = null, marks = [];
 const later = (fn, ms) => timers.push(setTimeout(fn, Math.max(0, ms)));
 const every = (fn, ms) => timers.push(setInterval(fn, ms));
 const clear = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; };
@@ -24,10 +24,9 @@ const enter = (name) => { clear(); phase = name; music(name === 'result' || name
 /* ---- Finding a stranger ---- */
 function searching() {
   enter('searching');
-  widened = false;
   const since = Date.now();
   render(el, html`<div class="narrow stage center"><div class="versus finding-pair"><div class="patch">${figure(state.me?.profile?.avatar, 150)}<strong>${state.me?.profile?.username ?? 'You'}</strong><span class="muted with-flag">${flag(state.me?.profile?.county)}${state.me?.profile?.county ?? ''}</span></div><em>vs</em><div class="patch"><span id="who-next"><img class="art figure mystery" src="/avatar/${randomCharacter()}.webp" alt="" width="150" height="225"></span><strong>Who will it be?</strong><span class="muted num" id="wait">0:00</span></div></div>
-    <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. You will meet a real player from another county.</p>
+    <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. We look for a real player first. If nobody is free, you practise against the computer.</p>
     <p class="muted" id="hint"></p>
     <div class="stack"><button class="btn wide" data-act="friend">Play with a friend instead</button><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
   every(() => { const s = Math.floor((Date.now() - since) / 1000); $('#wait').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
@@ -35,11 +34,11 @@ function searching() {
   const shadows = Array.from({ length: 4 }, () => randomCharacter());
   let at = 0;
   every(async () => { const next = new Image(); next.src = `/avatar/${shadows[at++ % 4]}.webp`; try { await next.decode(); } catch { return; } const now = $('#who-next img'); if (now) now.src = next.src; }, 900);
-  later(() => { if (!widened) $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. We are looking for one who is free.` : 'Nobody else is online right now. Keep waiting, or send a friend a link and play them.'; }, 14000);
+  later(() => { if ($('#hint')) $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. We are looking for one who is free.` : 'Nobody else is online right now, so you will practise against the computer in a moment.'; }, 5000);
 }
 
 /* ---- Matched and countdown ---- */
-const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`);
+const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : match.mode === 'practice' ? html`<span class="tag">Practice, against the computer</span>` : html`<span class="tag">Friendly, unranked</span>`);
 function versus(extra) {
   render(el, html`<div class="narrow stage center" style="width:min(760px,100% - 28px)"><p class="muted">${categoryById(match.category).name} ${badge()}</p>
     <div class="versus"><div class="patch">${figure(me().avatar, 150)}<strong>${me().username}</strong><span class="muted with-flag">${flag(me().county)}${me().county}</span></div><em>vs</em><div class="patch">${figure(them().avatar, 150)}<strong>${them().username}</strong><span class="muted with-flag">${flag(them().county)}${them().county}</span></div></div>${extra}</div>`);
@@ -124,21 +123,21 @@ const shareText = () => {
 function finished() {
   enter('result');
   history.replaceState(null, '', '/play');
-  const r = result.players[result.you], o = result.players[1 - result.you], ranked = result.mode === 'ranked';
+  const r = result.players[result.you], o = result.players[1 - result.you], ranked = result.mode === 'ranked', practice = result.mode === 'practice';
   const line = (k, v, c = '') => html`<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`;
   const why = o.abandoned ? `${o.username} left the match.` : r.abandoned ? 'You left the match.' : '';
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
-    <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
-    <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${flag(o.county)}${o.county}</span></div></div></div>
+    <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : practice ? html`<span class="tag">Practice, against the computer</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
+    <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${practice ? '' : flag(o.county)}${o.county}</span></div></div></div>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
-      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
+      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : practice ? html`<p class="muted">This was practice against the computer, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
-      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>Request Rematch</button><button class="btn" data-act="switch">Change Category</button>
-      <button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
+      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Practise Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
+      ${practice ? '' : html`<button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
       <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>
-      <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button></div></div>
+      <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button>`}</div></div>
     <div id="review"></div></div>`);
   scrollTo(0, 0);
   play({ win: 'win', loss: 'lose', draw: 'draw' }[r.outcome]);
@@ -182,11 +181,10 @@ function onMessage(m) {
       // Coming back to a match in progress keeps the scores and progress already on screen.
       if (match?.matchId !== m.matchId) { marks = []; result = null; }
       match = m;
-      if (m.mode !== 'ranked') want = null;
-      if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); play('match'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : 'You are both here'}</p>`); }
+      if (m.mode !== 'ranked' && m.mode !== 'practice') want = null;
+      if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); play('match'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : m.mode === 'practice' ? 'Nobody is free right now, so practise against the computer' : 'You are both here'}</p>`); }
       send({ t: 'im_ready' });
       return;
-    case 'widened': widened = true; if (phase === 'searching') $('#hint').textContent = 'Nobody else picked this quiz, so we are now looking in every category.'; return;
     case 'countdown': return countdown(m.startAt);
     case 'question': return ask(m);
     case 'locked': return m.index === question?.index ? locked(m.choice) : undefined;

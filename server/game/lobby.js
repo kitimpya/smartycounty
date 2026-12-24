@@ -3,23 +3,31 @@ import { db, one, gameConfig } from '../db.js';
 import { allow } from '../auth.js';
 import { on, onPresence, players, send, sendTo } from './hub.js';
 import { Match, byPlayer } from './match.js';
+import { Practice } from './practice.js';
 import { categoryById, DIFFICULTIES, REACTIONS } from '../../shared/game.js';
+import { countyById } from '../../shared/counties.js';
 import { randomBytes } from 'node:crypto';
 
 export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt, open }
-// After this long with nobody in the same quiz, a player is matched with anyone waiting, in any quiz.
-const WIDEN_MS = Number(process.env.WIDEN_MS || 10000);
-const rooms = new Map();        // challenge code -> profile id waiting inside
+// Anyone waiting is matched at once, whatever quiz they picked. People from the same county meet only after WIDEN_MS.
+// If nobody is free after COMPUTER_MS, a practice match against the computer starts.
+const WIDEN_MS = Number(process.env.WIDEN_MS || 4000), COMPUTER_MS = Number(process.env.COMPUTER_MS || 8000);
+const rooms = new Map();        // challenge code -> { guest, creator, challenge }: a friend who opened the link and is waiting
+const hosts = new Map();        // challenge code -> creator with the invitation page open
 
 const NAIROBI_DAY = "date_trunc('day', now() at time zone 'Africa/Nairobi') at time zone 'Africa/Nairobi'";
 const problem = (p, code, message) => send(p, { t: 'error', code, message });
 
 export function leaveQueue(id) {
   clearTimeout(queue.get(id)?.timer);
+  clearTimeout(queue.get(id)?.solo);
   if (!queue.delete(id)) return;
   db.query('delete from matchmaking_queue where profile_id = $1', [id]).catch(() => {});
 }
-const leaveRooms = (id) => { for (const [code, who] of rooms) if (who === id) rooms.delete(code); };
+const leaveRooms = (id) => {
+  for (const [code, r] of rooms) if (r.guest === id) { rooms.delete(code); sendTo(r.creator, { t: 'friend_left', code }); }
+  for (const [code, who] of hosts) if (who === id) hosts.delete(code);
+};
 
 // Returns false if the player is still in a battle.
 function free(p) {
@@ -57,6 +65,7 @@ async function join(p, msg) {
 
   leaveRooms(p.profile.id);
   clearTimeout(queue.get(p.profile.id)?.timer);
+  clearTimeout(queue.get(p.profile.id)?.solo);
   queue.delete(p.profile.id);
   const entry = { player: p, categoryId: category, difficulty, joinedAt: Date.now() };
   queue.set(p.profile.id, entry);
@@ -66,9 +75,14 @@ async function join(p, msg) {
     entry.timer = setTimeout(() => {
       if (queue.get(p.profile.id) !== entry) return;
       entry.open = true;
-      send(p, { t: 'widened' });
       seek(entry).catch((e) => console.error('widening the search failed:', e));
     }, WIDEN_MS).unref();
+    entry.solo = setTimeout(() => {
+      if (queue.get(p.profile.id) !== entry) return;
+      leaveQueue(p.profile.id);
+      new Practice({ player: p, categoryId: category, difficulty }).prepare();
+    }, COMPUTER_MS).unref();
+    callIdle(entry);
     db.query(`insert into matchmaking_queue (profile_id, county_id, category_id, difficulty) values ($1,$2,$3,$4)
       on conflict (profile_id) do update set category_id = $3, difficulty = $4, county_id = $2, joined_at = now()`,
     [p.profile.id, p.profile.county_id, category, difficulty])
@@ -78,8 +92,15 @@ async function join(p, msg) {
 }
 
 const sameQuiz = (a, b) => a.categoryId === b.categoryId && a.difficulty === b.difficulty;
-const suits = (a, b) => a !== b && (a.open || b.open || sameQuiz(a, b))
-  && a.player.profile.county_id !== b.player.profile.county_id;
+const suits = (a, b) => a !== b && (a.open || b.open || a.player.profile.county_id !== b.player.profile.county_id);
+
+// Tells people who are only looking around that somebody wants to play. At most once a minute each.
+function callIdle({ player, categoryId, difficulty }) {
+  for (const [id, other] of players) {
+    if (id === player.profile.id || byPlayer.has(id) || queue.has(id) || !allow(`call:${id}`, 1, 60)) continue;
+    send(other, { t: 'looking', from: player.profile.username, county: countyById(player.profile.county_id).name, category: categoryId, difficulty });
+  }
+}
 
 async function seek(entry) {
   const id = entry.player.profile.id;
@@ -98,8 +119,8 @@ async function seek(entry) {
     if (queue.get(other.player.profile.id) !== other) continue;
     leaveQueue(id);
     leaveQueue(other.player.profile.id);
-    // The quiz belongs to whoever has not agreed to play any quiz yet, or to the one who waited longest.
-    const quiz = sameQuiz(entry, other) || !other.open ? other : !entry.open ? entry : other;
+    // The quiz is the one picked by whoever waited longer.
+    const quiz = other;
     const wanted = new Map([entry, other].map((e) => [e.player.profile.id, { category: e.categoryId, difficulty: e.difficulty }]));
     const again = (ids) => ids.forEach((x) => { const p = players.get(x); if (p) join(p, wanted.get(x)).catch(() => {}); });
     new Match({ players: [other.player, entry.player], categoryId: quiz.categoryId, difficulty: quiz.difficulty, mode: 'ranked', onUnready: again }).prepare();
@@ -128,16 +149,49 @@ async function enterRoom(p, { code }) {
   if (!c) return problem(p, 'gone', 'This challenge has ended. Start a new one.');
   if (c.opponent_id && ![c.creator_id, c.opponent_id].includes(p.profile.id)) return problem(p, 'gone', 'This challenge is for someone else.');
   leaveQueue(p.profile.id);
-  const waiting = rooms.get(code), host = waiting && players.get(waiting);
-  if (!host || waiting === p.profile.id) {
-    rooms.set(code, p.profile.id);
-    return send(p, { t: 'room', code, category: c.category_id, difficulty: c.difficulty });
+  const room = { t: 'room', code, category: c.category_id, difficulty: c.difficulty };
+  if (c.creator_id === p.profile.id) {
+    hosts.set(code, p.profile.id);
+    send(p, room);
+    return knock(code);
   }
-  rooms.delete(code);
-  const m = new Match({ players: [host, p], categoryId: c.category_id, difficulty: c.difficulty, mode: 'friend' });
-  await m.prepare();
-  if (m.id) await db.query("update friend_challenges set status = 'played', match_id = $2 where id = $1", [c.id, m.id]);
+  const before = rooms.get(code);
+  if (before && before.guest !== p.profile.id && players.has(before.guest)) return problem(p, 'gone', 'Somebody else is already using this link. Ask for a new one.');
+  rooms.set(code, { guest: p.profile.id, creator: c.creator_id, challenge: c });
+  send(p, { ...room, hostOnline: players.has(c.creator_id) });
+  return knock(code);
 }
+
+// A friend is waiting: ask the person who sent the link to accept, on whatever page they are.
+function knock(code) {
+  const r = rooms.get(code), host = r && players.get(r.creator), guest = r && players.get(r.guest);
+  if (!host || !guest) return undefined;
+  // They are in the middle of a match, so ask again when it is over.
+  const m = byPlayer.get(r.creator);
+  if (m && m.state !== 'finished') { clearTimeout(r.later); r.later = setTimeout(() => knock(code), 2000); r.later.unref(); return undefined; }
+  // Somebody challenged by name has already said yes, and the sender is on the page waiting for them.
+  if (r.challenge.opponent_id && hosts.has(code)) return startFriends(host, code);
+  return send(host, { t: 'friend_here', code, from: guest.profile.username, avatar: guest.profile.avatar, county: countyById(guest.profile.county_id).name, category: r.challenge.category_id, difficulty: r.challenge.difficulty });
+}
+async function startFriends(host, code) {
+  const r = rooms.get(code), guest = r && players.get(r.guest);
+  if (!r || r.creator !== host.profile.id) return undefined;
+  if (!guest) { rooms.delete(code); return send(host, { t: 'friend_left', code }); }
+  if (!free(host) || !(await eligible(host)) || rooms.get(code) !== r || !free(guest)) return undefined;
+  rooms.delete(code); hosts.delete(code);
+  leaveQueue(host.profile.id); leaveQueue(guest.profile.id);
+  const m = new Match({ players: [host, guest], categoryId: r.challenge.category_id, difficulty: r.challenge.difficulty, mode: 'friend' });
+  await m.prepare();
+  if (m.id) await db.query("update friend_challenges set status = 'played', match_id = $2 where id = $1", [r.challenge.id, m.id]);
+  return undefined;
+}
+on('accept_friend', (p, { code }) => startFriends(p, code));
+on('decline_friend', (p, { code }) => {
+  const r = rooms.get(code);
+  if (r?.creator !== p.profile.id) return;
+  rooms.delete(code);
+  sendTo(r.guest, { t: 'error', code: 'declined', message: `${p.profile.username} cannot play right now. You can play somebody else.` });
+});
 
 on('queue', join);
 on('leave_queue', (p) => { leaveQueue(p.profile.id); leaveRooms(p.profile.id); send(p, { t: 'left_queue' }); });
@@ -149,6 +203,7 @@ on('move_on', (p) => byPlayer.get(p.profile.id)?.moveOn(p.profile.id));
 on('rematch', (p) => {
   const m = byPlayer.get(p.profile.id);
   if (!m) return send(p, { t: 'rematch_off' });
+  if (m.mode === 'practice') return m.wantRematch(p.profile.id, (old) => new Practice({ player: p, categoryId: old.categoryId, difficulty: old.difficulty }).prepare());
   m.wantRematch(p.profile.id, (pair, old) => new Match({ players: pair, categoryId: old.categoryId, difficulty: old.difficulty, mode: 'rematch' }).prepare());
 });
 on('react', (p, { i }) => {
@@ -170,7 +225,7 @@ function catchUp(p) {
 on('where', catchUp);
 
 onPresence(
-  catchUp,
+  (p) => { catchUp(p); for (const [code, r] of rooms) if (r.creator === p.profile.id) knock(code); }, // back from WhatsApp, with a friend already waiting
   (p) => { leaveQueue(p.profile.id); leaveRooms(p.profile.id); byPlayer.get(p.profile.id)?.left(p.profile.id); },
 );
 
