@@ -65,3 +65,22 @@ KIKOI = stripes('kikoi', '#F3F1E8', [(30, 60, '#1C6FB8'), (100, 14, '#1C6FB8'), 
 KIKOI2 = stripes('kikoi2', '#8E1230', [(30, 50, '#F2B632'), (96, 14, '#1B1B22'), (300, 70, '#1C7A4A'), (386, 14, '#FFFFFF'), (416, 30, '#1B1B22')])
 BEADS = beads('beads', ['#C9152B', '#FFFFFF', '#1C4FC4', '#F26B21', '#1C8A4A', '#FFFFFF', '#141018', '#C9152B'])
 KOFIA = kofia('kofia', '#F7F5EC', '#2B7A4B'); KOFIA2 = kofia('kofia2', '#15241C', '#A8F602')
+def hide(n):
+    "Cow hide: cream with soft brown patches."
+    from PIL import ImageFilter; import random; random.seed(9)
+    i = Image.new('RGB', (S, S), '#CDAA7C'); d = ImageDraw.Draw(i)
+    for cx, cy, r, c in ((60, 60, 110, '#7A4A26'), (430, 110, 90, '#8E5A30'), (250, 470, 130, '#6B3E1F'), (480, 400, 80, '#E3CBA2'), (30, 330, 90, '#E6D2AE'), (260, 20, 70, '#EAD9B8')):
+        for _ in range(26): x, y, q = cx+random.gauss(0, r*.45), cy+random.gauss(0, r*.45), r*random.uniform(.25, .6); d.ellipse((x-q, y-q, x+q, y+q), fill=c)
+    i = i.filter(ImageFilter.GaussianBlur(9)); d = ImageDraw.Draw(i)
+    for _ in range(5200): x, y = random.randrange(S), random.randrange(S); a, b, c = i.getpixel((x, y)); k = random.uniform(.8, 1.16); d.line((x, y, x+random.randint(-4, 4), y+random.randint(8, 20)), fill=tuple(min(255, int(v*k)) for v in (a, b, c)))
+    return save(n, i)
+def shield(n):
+    "Painted face of a warrior's shield, in red, black and white earth colours. An original pattern, not a flag."
+    K = 2; Z = S*K; i = Image.new('RGB', (Z, Z), '#A81E22'); d = ImageDraw.Draw(i); c = Z/2
+    for s in (-1, 1):   # black half-moons on both sides, edged with white teeth
+        d.ellipse((c+s*Z*.52-Z*.30, c-Z*.29, c+s*Z*.52+Z*.30, c+Z*.29), fill='#F4EEE0'); d.ellipse((c+s*Z*.55-Z*.28, c-Z*.25, c+s*Z*.55+Z*.28, c+Z*.25), fill='#17120F')
+        for k in range(-7, 8): y = c+k*Z*.062; d.polygon([(c+s*Z*.115, y-Z*.026), (c+s*Z*.185, y), (c+s*Z*.115, y+Z*.026)], fill='#F4EEE0')
+    d.rectangle((c-Z*.115, 0, c+Z*.115, Z), fill='#F4EEE0'); d.rectangle((c-Z*.075, 0, c+Z*.075, Z), fill='#17120F')
+    for y in (.16, .5, .84): d.ellipse((c-Z*.135, y*Z-Z*.085, c+Z*.135, y*Z+Z*.085), fill='#F4EEE0'); d.ellipse((c-Z*.09, y*Z-Z*.055, c+Z*.09, y*Z+Z*.055), fill='#A81E22'); d.ellipse((c-Z*.035, y*Z-Z*.022, c+Z*.035, y*Z+Z*.022), fill='#F4EEE0')
+    return save(n, i.resize((S, S), Image.LANCZOS))
+HIDE = hide('hide'); SHIELD = shield('shield')

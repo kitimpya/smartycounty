@@ -26,7 +26,8 @@ const look = (skin, face, hair, top, more = {}) => encode({ skin: String(skin), 
 // Ready-dressed characters to start from.
 export const CHARACTERS = {
   him: [
-    ['Moran', look(1, 'smile', 'moran', 'shuka', { neck: 'collar', prop: 'rungu' })],
+    ['Moran', look(1, 'smile', 'moran', 'shuka', { neck: 'collar', prop: 'warrior' })],
+    ['Feathered moran', look(0, 'grin', 'bald', 'shuka-blue', { neck: 'collar', head: 'feathers', prop: 'warrior' })],
     ['Coast gentleman', look(3, 'grin', 'fade', 'kanzu', { head: 'kofia', beard: 'full' })],
     ['Kitenge style', look(2, 'grin', 'hightop', 'kitenge-shirt', { bottom: 'black', shoes: 'sneakers', eyes: 'round' })],
     ['Nairobi street', look(0, 'cool', 'locs', 'hoodie', { bottom: 'joggers', shoes: 'sneakers', eyes: 'shades', neck: 'headphones' })],
@@ -39,6 +40,7 @@ export const CHARACTERS = {
   ],
   her: [
     ['Bead queen', look(1, 'lashes', 'fade', 'hide', { neck: 'collar', head: 'beads' })],
+    ['Warrior queen', look(1, 'lashes', 'moran', 'shuka', { neck: 'collar', head: 'beads', prop: 'warrior' })],
     ['Leso lady', look(2, 'lipstick', 'cornrows', 'leso', { head: 'headwrap', neck: 'cowries', prop: 'kiondo' })],
     ['Kitenge gown', look(3, 'laughlash', 'bigafro', 'kitenge-dress', { shoes: 'smart', neck: 'strands' })],
     ['Swahili style', look(4, 'lashes', 'bald', 'buibui', { head: 'hijab-green', shoes: 'smart' })],
@@ -50,7 +52,7 @@ export const CHARACTERS = {
     ['Creator', look(4, 'wink', 'puffs', 'tee-lime', { bottom: 'jeans', shoes: 'black-sneakers', prop: 'camera' })],
   ],
 };
-export const DEFAULT_LOOK = CHARACTERS.him[2][1];
+export const DEFAULT_LOOK = CHARACTERS.him[3][1];
 const pick = (list, r) => list[Math.floor(r() * list.length)];
 export const randomCharacter = (r = Math.random) => pick([...CHARACTERS.him, ...CHARACTERS.her], r)[1];
 export function randomLook(r = Math.random) {

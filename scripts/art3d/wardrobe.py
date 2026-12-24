@@ -330,4 +330,25 @@ def beret(): m = mat('#A3142A', .85, coat=0, bump=.4, bumpscale=70); return [bal
 HEADS += [('bucket', 'Black bucket hat', lambda: bucket(FAB('#17191F', .8), FAB('#A8F602'))), ('bucket-kitenge', 'Kitenge bucket hat', lambda: bucket(PRINT(C.KIT1, (1.6, 1.6)), FAB('#0B2A1B'))), ('beret', 'Red beret', beret)]
 COVERS |= {'bucket', 'bucket-kitenge', 'beret'}
 
+# ---------- a moran's spear and shield ----------
+def leaf_face(cx, cz, w, h, y, bulge, m, sub=0):
+    "A pointed, gently domed oval."
+    rows = [[(cx+u*w*math.sin(math.pi*t)**.72, y-bulge*(1-u*u)*math.sin(math.pi*t)-.0, cz+h*(.5-t)) for u in (i/14-1 for i in range(29))] for t in (.006+k/40*.988 for k in range(41))]
+    return grid(rows, m, closed=False)
+def shield_():
+    x, z = .70, .80; fur = mat('#ffffff', .85, coat=0, image=C.HIDE, scale=(1.1, 1.1), wrap='flat', offset=(.1, .1), bump=.6, bumpscale=55); w, h = .235, .84
+    back = rough(thick(leaf_face(x, z, .335, 1.22, -.31, .10, fur), .05), .035, .05)
+    face = thick(leaf_face(x, z, w, h, -.372, .098, mat('#ffffff', .42, coat=.5, image=C.SHIELD, scale=(1/(2*w), 1/h), wrap='flat', offset=(.5-x/(2*w), .5-z/h), bump=.12, bumpscale=70)), .012)
+    edge = [(x+s*w*math.sin(math.pi*t)**.72, -.374, z+h*(.5-t), .017) for s, ts in ((1, range(0, 25)), (-1, range(24, -1, -1))) for t in (.006+k/24*.988 for k in ts)]
+    return [back, face, tube(edge, mat('#F4EEE0', .5), n=150, seg=10)]
+def spear():
+    p = lambda z: (-.607-.105*(z-.86), -.075-.02*(z-.86)); wood = mat('#6A3A1C', .32, coat=.6); steel = mat('#C9D2DC', .2, metal=1); iron = mat('#4A5058', .35, metal=1)
+    o = [tube([(*p(z), z, .022) for z in (.42, 1.2, 1.98)], wood, n=20), tube([(*p(z), z, r) for z, r in ((.02, .005), (.12, .016), (.46, .024))], iron, n=12), tube([(*p(z), z, r) for z, r in ((1.94, .032), (2.06, .028), (2.16, .02))], iron, n=10)]
+    zs = [2.12+k/30*1.02 for k in range(31)]; wide = lambda t: .012+.088*math.sin(math.pi*min(1, t*.62+.30))**1.5*min(1, (1-t)*3.2+.0)*(1 if t > .12 else .35+t*5.4)
+    rows = []
+    for k, z in enumerate(zs): cx, cy = p(z); w = wide(k/30); rows.append([(cx-w, cy, z), (cx-w*.12, cy-.024*min(1, w*14), z), (cx+w*.12, cy-.024*min(1, w*14), z), (cx+w, cy, z), (cx, cy+.02*min(1, w*14), z)])
+    blade = grid(rows, steel, smooth=False); o.append(blade)
+    return o + [torus((*p(z), z), .03, .012, mat(c, .3, coat=.6)) for z, c in ((1.70, '#C9152B'), (1.735, '#FFFFFF'), (1.77, '#1C4FC4'), (1.805, '#FFFFFF'), (1.84, '#C9152B'))]
+PROPS += [('warrior', 'Spear and shield', lambda: spear() + shield_()), ('spear', 'Spear', spear), ('shield', 'Shield', shield_)]
+
 SLOTS = {'face': FACES, 'beard': BEARDS, 'hair': HAIR, 'top': TOPS, 'bottom': BOTTOMS, 'shoes': SHOES, 'wrap': WRAPS, 'neck': NECKS, 'eyes': EYEWEAR, 'head': HEADS, 'prop': PROPS}

@@ -8,7 +8,7 @@ import { CHARACTERS, randomCharacter } from '../../shared/wardrobe.js';
 
 let look;
 const pick = () => { render($('#my-look'), figure(look, 130)); $$('.faces-row button').forEach((x) => x.setAttribute('aria-checked', x.dataset.id === look)); };
-const people = CHARACTERS.him.flatMap((h, i) => [h, CHARACTERS.her[i]]);
+const people = Array.from({ length: Math.max(CHARACTERS.him.length, CHARACTERS.her.length) }, (_, i) => [CHARACTERS.him[i], CHARACTERS.her[i]]).flat().filter(Boolean);
 
 export default {
   title: 'Register',

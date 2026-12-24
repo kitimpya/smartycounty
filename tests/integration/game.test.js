@@ -275,7 +275,7 @@ describe('profile looks', () => {
   });
   it('has a layer and thumbnail for every piece in the wardrobe, and dresses characters on the server', async () => {
     const { ITEMS, SLOTS, CHARACTERS, encode, layers, decode } = await import('../../shared/wardrobe.js');
-    const base = decode(CHARACTERS.him[2][1]);
+    const base = decode(CHARACTERS.him[3][1]);
     for (const slot of SLOTS) for (const [id] of ITEMS[slot]) {
       if (['none', 'bald', 'barefoot'].includes(id)) continue;
       expect((await fetch(`${app.url}/wear/thumb/${slot}/${id}.webp`)).status, `${slot}/${id}`).toBe(200);

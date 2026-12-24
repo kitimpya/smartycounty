@@ -10,8 +10,8 @@ export const SIZES = { square: [1080, 1080], x: [1200, 675], story: [1080, 1920]
 const DARK = { ink: '#FFFFFF', soft: '#D3E2D6', hot: '#A8F602', panel: 'rgba(6,20,12,.8)', edge: 'rgba(168,246,2,.4)', pInk: '#FFFFFF', pSoft: '#C3D2C6' };
 // top: where the picture is cut from. box: the clear area for the content.
 export const STYLES = {
-  green: { name: 'Green', ...DARK, square: { top: 590, box: [146, 850] }, x: { top: 830, box: [106, 600] }, story: { top: 0, box: [220, 1470] } },
-  black: { name: 'Black', ...DARK, square: { top: 432, box: [146, 968] }, x: { top: 870, box: [106, 600] }, story: { top: 0, box: [220, 1440] } },
+  green: { name: 'Green', ...DARK, square: { top: 590, box: [146, 850] }, x: { top: 830, box: [106, 636] }, story: { top: 0, box: [220, 1470] } },
+  black: { name: 'Black', ...DARK, square: { top: 432, box: [146, 1010] }, x: { top: 870, box: [106, 636] }, story: { top: 0, box: [220, 1440] } },
 };
 
 const person = (code) => `/avatar/${validLook(code) ? code : DEFAULT_LOOK}.webp`;
@@ -118,8 +118,6 @@ export async function paintCard(card, size, style = 'green') {
     text(`Playing for ${d.county}`, rx, y + 456 * u, (wide ? 36 : 28) * u, 'plain', S.soft, 'center', rw);
     chipRow(y + 526 * u);
   }
-
-  text(`Check it: ${SITE_HOST}/r/${card.slug}`, pad, H - (tall ? 70 : wide ? 34 : 40), tall ? 34 : wide ? 24 : 27, 'bold', S.ink, 'left', W * 0.75);
   return canvas;
 }
 // canvas.toBlob waits for the browser to be idle, which can take seconds, so the picture is converted directly.
