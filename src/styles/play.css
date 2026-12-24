@@ -41,3 +41,4 @@
 .secs.low { color: var(--bad-text); } .secs.beat { animation: beat .45s ease-out; }
 @keyframes beat { from { transform: scale(1.7); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .secs.beat { animation: none; } }
+.solo { text-align: center; color: var(--muted); font-size: .92rem; } .solo .secs { display: block; font-size: 1.9rem; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.25; } .solo .secs.low { color: var(--bad-text); }

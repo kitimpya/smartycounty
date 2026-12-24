@@ -7,6 +7,7 @@ import { comboBox, wireCombo } from '../lib/combo.js';
 import { ICONS, SEND } from '../lib/icons.js';
 import { avatar, figure, flag } from '../lib/art.js';
 import { profileCard } from '../lib/banner.js';
+import { dailyCard } from '../lib/daily.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
 import { CATEGORIES } from '../../shared/game.js';
 
@@ -31,6 +32,8 @@ async function refresh(el) {
   $$('.cat small').forEach((s) => render(s, leader(s.dataset.id)));
 }
 
+const daily = () => api('daily').then((d) => { if ($('#daily')) render($('#daily'), dailyCard(d)); }).catch(() => {});
+
 async function begin() {
   if (!prefs.county) { $('#county').focus(); toast('Choose your county first.'); return null; }
   if (!(await ensurePlayer())) return null;
@@ -53,6 +56,7 @@ export default {
         <div class="stack"><button class="btn primary big" data-act="play">Play a Stranger</button><button class="btn wide friend-btn" data-act="friend">${SEND}<span>Play with a Friend<small>Send a link, and play when they open it</small></span></button></div>
         <p class="help" id="guest-note" style="text-align:center" ${state.me?.profile ? html`hidden` : ''}>No sign-up needed. We give you a name and a character, and you can <a class="text-link" href="/join">make a profile</a> any time.</p>
       </div></div></section>
+      <div class="wrap" id="daily"></div>
       <div class="wrap" id="offer" ${state.me?.profile && !state.me.anonymous ? html`hidden` : ''}>${profileCard()}</div>
       <section class="boards wrap" aria-label="Leaderboards">
         <div class="patch"><div class="board-head"><h2>County Leaderboard</h2><a class="text-link" href="/leaderboards">View All</a></div><div id="home-counties">${data ? countyRows(data.counties) : html`<p class="empty">Loading</p>`}</div></div>
@@ -61,12 +65,14 @@ export default {
     wireCombo(el, prefs.county, (id) => { prefs.county = id; });
     onMe = () => { if ($('#meet')) render($('#meet'), meet()); if ($('#offer')) $('#offer').hidden = !!state.me?.profile && !state.me.anonymous; if ($('#guest-note')) $('#guest-note').hidden = !!state.me?.profile; if (state.me?.profile && $('#county-help')) { $('#county').disabled = true; $('#county').value = state.me.profile.county; $('#county-help').hidden = false; } };
     document.addEventListener('me', onMe);
+    document.addEventListener('me', daily);
+    if (state.loaded) state.loaded.then(daily, daily);
     off = listen((m) => {
       if (m.t === 'scores') refresh(el).catch(() => {});
     });
     refresh(el).catch(() => { if (!data && $('#home-counties')) for (const id of ['#home-counties', '#home-players']) render($(id), html`<p class="empty">The leaderboard did not load. <button class="text-link" data-act="reload">Try again</button></p>`); });
   },
-  leave() { off?.(); document.removeEventListener('me', onMe); },
+  leave() { off?.(); document.removeEventListener('me', onMe); document.removeEventListener('me', daily); },
   actions: {
     category(b) { prefs.category = b.dataset.id; $$('.cat').forEach((c) => c.setAttribute('aria-checked', c === b)); },
     level(b) { prefs.difficulty = b.dataset.id; $$('.toggle [role=radio]').forEach((c) => c.setAttribute('aria-checked', c === b)); },

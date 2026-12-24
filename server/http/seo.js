@@ -63,8 +63,8 @@ async function sitemapGroups() {
   const at = (rows, key) => day(rows.find((r) => r.id === key)?.at), latest = day(counties.reduce((a, r) => (!a || r.at > a ? r.at : a), null));
   const players = people.map((p) => [`/u/${p.username}`, day(p.at)]);
   return {
-    pages: [['/', latest], ['/how-to-play', UPDATED], ['/brand'], ['/donate'], ['/privacy', UPDATED], ['/terms', UPDATED]],
-    leaderboards: [['/leaderboards', latest], ['/leaderboards/players', latest], ['/leaderboards/streaks', latest], ...CATEGORIES.map((c) => [`/category/${c.slug}`, at(categories, c.id)])],
+    pages: [['/', latest], ['/daily', latest], ['/how-to-play', UPDATED], ['/brand'], ['/donate'], ['/privacy', UPDATED], ['/terms', UPDATED]],
+    leaderboards: [['/leaderboards', latest], ['/leaderboards/players', latest], ['/leaderboards/streaks', latest], ['/leaderboards/hall-of-fame', latest], ...CATEGORIES.map((c) => [`/category/${c.slug}`, at(categories, c.id)])],
     counties: COUNTIES.map((c) => [`/county/${c.slug}`, at(counties, c.id)]),
     ...(players.length && { players }), // Google reports an empty sitemap as an error
   };
@@ -95,7 +95,7 @@ export function llms() {
 
 ## Main pages
 
-${[item('Home', '/', 'choose a county, a category and a level, then play'), item('How to play', '/how-to-play', 'the full rules, points, streaks, trophies and what happens if someone disconnects'), item('County leaderboard', '/leaderboards', 'all 47 counties ranked by points, updated after every match'), item('Player leaderboard', '/leaderboards/players', 'the highest-scoring players'), item('Winning streaks', '/leaderboards/streaks', 'current and longest streaks')].join('\n')}
+${[item('Home', '/', 'choose a county, a category and a level, then play'), item('Daily quiz', '/daily', 'five new questions a day, the same for everyone, one try each'), item('How to play', '/how-to-play', 'the full rules, points, streaks, trophies and what happens if someone disconnects'), item('County leaderboard', '/leaderboards', 'all 47 counties ranked by points, updated after every match'), item('Player leaderboard', '/leaderboards/players', 'the highest-scoring players'), item('Winning streaks', '/leaderboards/streaks', 'current and longest streaks')].join('\n')}
 
 ## Leaderboards by category
 

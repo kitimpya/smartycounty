@@ -201,6 +201,37 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await Promise.all([a, b].map((p) => expect(p.locator('.versus')).toBeVisible({ timeout: 15000 })));
 });
 
+test('daily quiz, account menu and rankings', async ({ browser }) => {
+  const p = await visitor(browser, { viewport: { width: 1280, height: 900 } });
+  await p.goto(`${app.url}/daily`);
+  await snap(p, 'daily-new', true);
+  await p.getByRole('button', { name: "Start today's quiz" }).click();
+  await p.locator('dialog select').selectOption({ label: 'Nakuru' });
+  await p.getByRole('button', { name: 'Start playing' }).click();
+  for (let i = 0; i < 5; i++) {
+    await expect(p.locator('.solo')).toContainText(`Question ${i + 1} of 5`, { timeout: 15000 });
+    if (i === 1) await snap(p, 'daily-question');
+    await p.locator('.answer').first().click();
+  }
+  await expect(p.getByRole('button', { name: 'Share on WhatsApp' })).toBeVisible({ timeout: 15000 });
+  await snap(p, 'daily-done', true);
+  await p.locator('#who').hover();
+  await expect(p.locator('#who-menu')).toContainText('My dashboard');
+  await expect(p.locator('#who-menu')).toContainText('My profile');
+  await snap(p, 'who-menu');
+  for (const [path, name] of [['/leaderboards', 'counties'], ['/leaderboards/players', 'players'], ['/leaderboards/hall-of-fame', 'fame'], ['/', 'home']]) {
+    for (const width of [1280, 390]) {
+      await p.setViewportSize({ width, height: 900 });
+      await p.goto(app.url + path);
+      await p.waitForTimeout(900);
+      expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), path + width).toBeLessThanOrEqual(0);
+      await snap(p, `rank-${name}-${width}`, true);
+    }
+  }
+  expect(p.problems).toEqual([]);
+  await p.context().close();
+});
+
 test('with nobody free, a guest practises against the computer', async ({ browser }) => {
   const p = await visitor(browser, { ...devices['Pixel 5'] });
   await p.goto(app.url);

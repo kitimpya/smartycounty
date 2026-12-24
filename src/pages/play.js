@@ -133,7 +133,7 @@ function finished() {
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
-      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : practice ? html`<p class="muted">This match was unranked, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
+      <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}${r.chase ? html`<p class="chase">${r.county} is only <b class="num">${n(r.chase.gap)}</b> point${r.chase.gap === 1 ? '' : 's'} behind ${r.chase.name}.</p>` : ''}` : practice ? html`<p class="muted">This match was unranked, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
       <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Play Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
       ${practice ? '' : html`<button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
@@ -143,6 +143,8 @@ function finished() {
   scrollTo(0, 0);
   play({ win: 'win', loss: 'lose', draw: 'draw' }[r.outcome]);
   // Trophies and medals from this match, once the result has sunk in.
+  // After a long sitting, a kind word.
+  try { const c = Number(sessionStorage.played || 0) + 1; sessionStorage.played = c; if (c % 20 === 0) toast(`That is ${c} matches in one go. Rest your eyes for a bit. Your streak is safe.`); } catch { /* storage is off */ }
   const won = [...r.trophies, ...r.achievements.map((a) => `medal/${a.id}`)], seen = result.matchId;
   if (won.length) later(() => { if (phase === 'result' && result?.matchId === seen) celebrate(won, Object.fromEntries(r.achievements.map((a) => [`medal/${a.id}`, a.name]))); }, 1900);
 }

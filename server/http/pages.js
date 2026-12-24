@@ -73,6 +73,8 @@ const PAGES = [
     return { ...plain('Winning streaks', 'The longest and current winning streaks on County Battle, by player and county.'), h1: 'Winning streaks', type: 'CollectionPage', trail: [BOARDS, ['Winning streaks', '/leaderboards/streaks']],
       body: `<p>Ranked wins in a row. A loss or a draw ends a streak.</p>${rows.length ? table(['Rank', 'Player', 'County', 'Current streak', 'Best streak'], rows.map((r) => [r.rank, link(`/u/${r.username}`, r.username), esc(r.county), n(r.streak), n(r.best)])) : ''}` };
   }],
+  [/^\/leaderboards\/hall-of-fame$/, async () => ({ ...plain('Hall of Fame', 'The best three counties and players of every month on County Battle.'), h1: 'Hall of Fame', type: 'CollectionPage', trail: [BOARDS, ['Hall of Fame', '/leaderboards/hall-of-fame']], body: '<p>The best three counties and players of every month.</p>' })],
+  [/^\/daily$/, async () => ({ ...plain('Daily quiz', 'Five new questions every day, the same for everyone in Kenya. One try, about a minute. How does your county do today?'), h1: 'Daily quiz', body: '<p>Five questions, the same for everyone in Kenya today. You get one try. A new quiz opens every day at midnight.</p>' })],
   [/^\/category\/([\w-]+)$/, async (m) => {
     const c = categoryBySlug(m[1]);
     if (!c) return null;

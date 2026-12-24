@@ -1,9 +1,10 @@
 import { html, render, $, $$, toast, store, dialog } from './lib/dom.js';
-import { api } from './lib/net.js';
-import { connect, listen, send } from './lib/live.js';
+import { signOut, api } from './lib/net.js';
+import { connect, reconnect, listen, send } from './lib/live.js';
 import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
 import { avatar, figure, flag } from './lib/art.js';
+import { DI } from './lib/dash.js';
 import { music, play, soundState, toggleSound, toggleMusic, toggleFx } from './lib/sound.js';
 import home from './pages/home.js';
 
@@ -21,6 +22,8 @@ const ROUTES = [
   [/^\/category\/(?<category>[\w-]+)$/, lazy(boards, 'counties')],
   [/^\/leaderboards\/players$/, lazy(boards, 'playersPage')],
   [/^\/leaderboards\/streaks$/, lazy(boards, 'streaks')],
+  [/^\/leaderboards\/hall-of-fame$/, lazy(boards, 'fame')],
+  [/^\/daily$/, lazy(() => import('./pages/daily.js'))],
   [/^\/county\/(?<slug>[\w-]+)$/, lazy(boards, 'county')],
   [/^\/r\/(?<slug>\w+)$/, lazy(() => import('./pages/result.js'))],
   [/^\/how-to-play$/, lazy(info, 'howTo')],
@@ -86,6 +89,7 @@ const shared = {
     paintBar();
   },
   reload: () => location.reload(),
+  async logout() { signOut(); await loadMe(true); reconnect(); toast('You are logged out.'); await go('/'); },
   // The big Play button on phones uses the last category and level.
   async quickPlay() { const { ensurePlayer } = await import('./lib/guest.js'); if (await ensurePlayer()) await go(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
   // Makes a private link for one friend, from any page. It uses the last category and level.
@@ -105,6 +109,15 @@ const paintSound = () => {
   $$('[data-act=music]').forEach((x) => x.setAttribute('aria-checked', s.music)); $('[data-act=fx]').setAttribute('aria-checked', s.fx);
 };
 const paintBar = () => { $('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#F2F5EE' : '#080D14'; };
+
+// The account menu opens on hover with a mouse, and on the first tap on a phone.
+const OUT = html`<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>`;
+document.addEventListener('click', (e) => {
+  const box = $('#who-box'), on = e.target.closest('#who');
+  if (on && box.classList.contains('in') && !matchMedia('(hover: hover)').matches && !box.classList.contains('open')) { e.preventDefault(); e.stopImmediatePropagation(); box.classList.add('open'); } else box.classList.remove('open');
+  $('#who').ariaExpanded = String(box.classList.contains('open'));
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#who-box').classList.remove('open'); if ($('#who-box').contains(document.activeElement)) document.activeElement.blur(); } });
 
 // One listener for every button and link on the site.
 document.addEventListener('click', async (e) => {
@@ -142,9 +155,15 @@ async function friendHere(m) {
 
 document.addEventListener('me', () => {
   const p = state.me?.profile, who = $('#who');
-  who.href = p ? '/me' : '/join';
+  const email = state.me?.email, name = p?.username ?? email?.split('@')[0], home = p ? '/me' : state.me?.admin ? '/admin' : '/join';
+  who.href = name ? home : '/join';
+  $('#who-box').classList.toggle('in', !!name);
+  $('#who-box').classList.remove('open');
+  for (const [k, v] of Object.entries({ 'aria-haspopup': 'true', 'aria-expanded': 'false' })) if (name) who.setAttribute(k, v); else who.removeAttribute(k);
+  // Guests have nothing to log out of, so they are offered an account instead.
+  render($('#who-menu'), name ? html`<p>${p ? html`<b>${name}</b><small>${p.county}</small>` : html`<b>${email}</b>`}</p><a href="${home}">${DI.grid}My dashboard</a><a href="${p ? `/u/${p.username}` : '/join'}">${DI.person}${p ? 'My profile' : 'Make my player'}</a>${email ? html`<button type="button" data-act="logout">${OUT}Log out</button>` : html`<a href="/join">${DI.card}Save my account</a>`}` : '');
   render($('#dock-me'), html`${p ? avatar(p.avatar, 26) : html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500a7.500 7.500 0 0 1 15 0"/></svg>`}Me`);
-  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Log in</span>`);
+  render(who, name ? html`${p ? avatar(p.avatar, 26) : DI.person}<span>${name}</span>` : html`<span>Log in</span>`);
 });
 listen((m) => {
   if (m.t === 'hello' && BUILT && m.build && m.build !== BUILT) { stale = true; if (!/^\/(play|admin|c\/|join|me)/.test(location.pathname) && !$('dialog')) renew(); }

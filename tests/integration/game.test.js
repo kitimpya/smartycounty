@@ -185,6 +185,38 @@ describe('friends and rematches', () => {
   }, 200000);
 });
 
+describe('the daily quiz', () => {
+  it('gives everyone the same five questions once, marks them on the server and keeps a streak', async () => {
+    const { runOf } = await import('../../shared/streak.js');
+    expect(runOf(['2026-12-24', '2026-12-23', '2026-12-21', '2026-12-20'], '2026-12-24')).toEqual({ days: 4, today: true }); // one day off is forgiven
+    expect(runOf(['2026-12-24', '2026-12-22', '2026-12-20'], '2026-12-24').days).toBe(2); // two in a week are not
+    expect(runOf(['2026-12-23'], '2026-12-24')).toEqual({ days: 1, today: false });
+    expect(runOf(['2026-12-20'], '2026-12-24').days).toBe(0);
+    const [p, q] = await Promise.all([player('DailyOne', 31), player('DailyTwo', 32)]), post = (who, path, body = {}) => who.call(path, { method: 'POST', body });
+    const texts = [];
+    for (let i = 0; i < 5; i++) {
+      const { data: a } = await post(p, 'daily/next'), again = (await post(p, 'daily/next')).data, { data: b } = await post(q, 'daily/next');
+      expect(JSON.stringify(a)).not.toMatch(/correctIndex|explanation/);
+      expect([again.index, again.text, b.text]).toEqual([i, a.text, a.text]);
+      expect(again.left).toBeLessThanOrEqual(a.left);
+      texts.push(a.text);
+      const right = (await db.query('select questions from private.daily_quizzes')).rows[0].questions[i].correctIndex;
+      const { data: r } = await post(p, 'daily/answer', { index: i, choice: right });
+      expect(r).toMatchObject({ correct: right, mark: 'g', score: (i + 1) * 3, done: i === 4 });
+      expect((await post(p, 'daily/answer', { index: i, choice: right })).status).toBe(409);
+      await post(q, 'daily/answer', { index: i, choice: i ? (right + 1) % 4 : null });
+    }
+    expect(new Set(texts).size).toBe(5);
+    expect((await post(p, 'daily/next')).data).toEqual({ done: true });
+    const { data: d } = await p.call('daily');
+    expect(d).toMatchObject({ state: 'done', players: 2, mine: { marks: 'ggggg', score: 15, rank: 1 }, streak: { days: 1, today: true } });
+    expect((await q.call('daily')).data.mine).toMatchObject({ marks: '-rrrr', score: 0, rank: 2 });
+    expect(await totals(p)).toMatchObject({ points: 0 });
+    expect((await fetch(`${app.url}/api/leaderboard/fame`)).status).toBe(200);
+    [p, q].forEach((x) => x.ws.close());
+  });
+});
+
 describe('security', () => {
   it('gives guests a name and character, and refuses names that are taken or reserved', async () => {
     const id = await auth.newUser(), as = await auth.sign(id);

@@ -1,7 +1,8 @@
 import { db, one, many, tx, gameConfig } from '../db.js';
 import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, isAdminEmail, checkHuman, allow } from '../auth.js';
 import { json, fail, readJson } from './kit.js';
-import { countyBoard, playerBoard, streakBoard, home, publicProfile, history, statsFor, clearBoards } from '../rankings.js';
+import { countyBoard, playerBoard, streakBoard, hallOfFame, home, publicProfile, history, statsFor, clearBoards } from '../rankings.js';
+import { dailyFor, nextQuestion, answerQuestion } from '../daily.js';
 import { createShare, getShare, SHARE_KINDS } from '../share.js';
 import { createChallenge } from '../game/lobby.js';
 import { byPlayer } from '../game/match.js';
@@ -43,6 +44,20 @@ export const routes = {
     q: words(q.get('q'), 40), sort: q.get('sort') ?? 'points', page: pageOf(q.get('page')),
   }), PUBLIC],
   'GET /api/leaderboard/streaks': async ({ q }) => [await streakBoard({ scope: scopeOf(q.get('scope')), type: q.get('type') === 'best' ? 'best' : 'current', page: pageOf(q.get('page')) }), PUBLIC],
+  'GET /api/leaderboard/fame': async ({ q }) => [await hallOfFame(scopeOf(q.get('scope'))), PUBLIC],
+
+  // The daily quiz.
+  'GET /api/daily': async (ctx) => [await dailyFor(ctx.user && await profileFor(ctx.user))],
+  'POST /api/daily/next': async (ctx) => {
+    const p = await active(ctx);
+    if (!allow(`daily:${p.id}`, 60, 600)) fail(429, 'Slow down a little, then try again.');
+    return [await nextQuestion(p)];
+  },
+  'POST /api/daily/answer': async (ctx) => {
+    const p = await active(ctx), b = await readJson(ctx.req);
+    if (!Number.isInteger(b.index) || !(b.choice === null || [0, 1, 2, 3].includes(b.choice))) fail(400, 'That answer did not arrive properly.');
+    return [await answerQuestion(p, b.index, b.choice) ?? fail(409, 'That question is already answered.')];
+  },
 
   'GET /api/county/:slug': async ({ p }) => {
     const c = countyBySlug(p.slug) ?? fail(404, 'We could not find that county.');

@@ -255,6 +255,11 @@ export class Match {
       trophies: ranked ? [['overall', r.all_points], [this.categoryId, r.cat_points]].flatMap(([scope, now]) => TIERS.filter((t) => now >= need(scope, t) && now - r.answer_points - r.bonus_points < need(scope, t)).map((t) => `trophy/${scope}-${t}`)) : [],
     }));
     const slugs = await createMatchShares(this, list);
+    // How far each county is behind the one above it.
+    if (ranked) for (const p of list) {
+      p.chase = await one(`select c.name, x.points - me.points as gap from county_statistics me join counties mine on mine.id = me.county_id join county_statistics x on x.points > me.points join counties c on c.id = x.county_id
+        where mine.name = $1 order by x.points limit 1`, [p.county]).catch(() => null);
+    }
     return { list, slugs };
   }
 
