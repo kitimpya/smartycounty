@@ -1,4 +1,5 @@
 import { brotliCompress, gzip, constants } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { config } from '../config.js';
 
@@ -40,11 +41,12 @@ export async function readJson(req, limit) {
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+const G = config.gtmId ? ' https://*.googletagmanager.com' : '', GA = config.gtmId ? ' https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.google.com' : '';
 const ws = config.publicUrl.replace(/^http/, 'ws');
 export const SECURITY = {
   'content-security-policy': [
-    "default-src 'self'", "script-src 'self' https://challenges.cloudflare.com", 'frame-src https://challenges.cloudflare.com',
-    `connect-src 'self' ${ws} ${config.supabaseUrl}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+    "default-src 'self'", `script-src 'self' https://challenges.cloudflare.com${G}`, 'frame-src https://challenges.cloudflare.com',
+    `connect-src 'self' ${ws} ${config.supabaseUrl}${GA}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob:${GA}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; '),
   'x-content-type-options': 'nosniff',
@@ -53,3 +55,5 @@ export const SECURITY = {
   'cross-origin-opener-policy': 'same-origin',
   ...(config.publicUrl.startsWith('https') && { 'strict-transport-security': 'max-age=31536000' }),
 };
+// Lets one known script run from inside the page, by its fingerprint.
+export const allowInline = (code) => { SECURITY['content-security-policy'] = SECURITY['content-security-policy'].replace("script-src 'self'", `script-src 'self' 'sha256-${createHash('sha256').update(code).digest('base64')}'`); };

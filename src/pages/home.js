@@ -8,7 +8,7 @@ import { ICONS } from '../lib/icons.js';
 import { avatar } from '../lib/art.js';
 import { CATEGORIES } from '../../shared/game.js';
 
-let off, onMe, data = null;
+let off, onMe, data = JSON.parse(document.getElementById('boot')?.textContent || 'null'); // the server puts the first numbers in the page
 
 const online = () => (live.online == null ? '' : html`<span class="dot ${live.online ? '' : 'off'}"></span>${live.online === 0 ? 'No players online yet' : live.online === 1 ? '1 player online' : `${n(live.online)} players online`}`);
 const leader = (id) => { const l = data?.leaders[id]; return l ? html`Leading county<span>${l.county}, ${n(l.points)} pts</span>` : data ? html`Leading county<span>None yet</span>` : html`Leading county<span>&nbsp;</span>`; };

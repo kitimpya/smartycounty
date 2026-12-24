@@ -4,15 +4,22 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { config } from '../config.js';
 import { many } from '../db.js';
-import { countyBoard, playerBoard, publicProfile } from '../rankings.js';
+import { countyBoard, home, playerBoard, publicProfile } from '../rankings.js';
 import { getShare, headline } from '../share.js';
-import { esc } from './kit.js';
+import { allowInline, esc } from './kit.js';
 import { COUNTIES, countyBySlug } from '../../shared/counties.js';
 import { CATEGORIES, categoryBySlug } from '../../shared/game.js';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
 let template;
-export const loadTemplate = async () => { template = await readFile(dist + 'index.html', 'utf8'); };
+// The styles and the theme script go inside the page, which saves two trips on a slow connection.
+export async function loadTemplate() {
+  template = await readFile(dist + 'index.html', 'utf8');
+  const css = /<link rel="stylesheet"[^>]*href="(\/assets\/index-[^"]+\.css)"[^>]*>/.exec(template), theme = (await readFile(dist + 'theme.js', 'utf8')).replace(/^\/\/.*\n/, '').trim();
+  if (css) { const text = await readFile(dist + css[1].slice(1), 'utf8'); template = template.replace(css[0], () => `<style>${text}</style>`); }
+  template = template.replace('<script src="/theme.js"></script>', () => `<script>${theme}</script>`);
+  allowInline(theme);
+}
 
 const HOME = { title: "County Battle — Kenya's Smartest County Quiz Game", description: 'Represent your county on County Battle. Battle real players in mathematics, technology, science, geography and general knowledge quizzes.' };
 const n = (x) => Number(x).toLocaleString('en-GB');
@@ -87,6 +94,9 @@ export async function renderPage(path) {
     ...Object.entries({ 'twitter:card': 'summary_large_image', 'twitter:title': page.ogTitle ?? page.title, 'twitter:description': page.description, 'twitter:image': image }).map(([k, v]) => `<meta name="${k}" content="${esc(v)}">`),
     ...(page.ld ?? []).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
     `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl })}</script>`,
+    path === '/' ? `<script type="application/json" id="boot">${JSON.stringify(await home()).replace(/</g, '\\u003c')}</script>` : '',
+    '<meta name="google-site-verification" content="9NLwsJqIe8cWYdioQ0BNyyqeawU3xG2feqXT98BeG8g">',
+    config.gtmId && path !== '/admin' ? `<script defer src="/analytics.js" data-id="${config.gtmId}"></script>` : '',
   ].join('\n    ');
   let out = template.replace(/<!--head-->[\s\S]*?<!--\/head-->/, () => meta);
   // The home page keeps its ready-made hero. Every other page starts with its own heading.

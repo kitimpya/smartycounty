@@ -1,3 +1,6 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import { logoSvg } from './shared/logo.js';
 
@@ -14,6 +17,18 @@ export default defineConfig({
       try { process.loadEnvFile(); } catch { /* no .env file */ }
       const { SUPABASE_URL: supabaseUrl, SUPABASE_PUBLISHABLE_KEY: supabaseKey, TURNSTILE_SITE_KEY: turnstile } = process.env;
       return html.replace('<!--/head-->', `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl, supabaseKey, turnstile, url: 'http://localhost:5173' })}</script>`);
+    },
+  }, {
+    // Compresses once at build time, so the server does no work and holds nothing in memory.
+    name: 'compress', apply: 'build',
+    async closeBundle() {
+      for (const f of await readdir('dist', { recursive: true, withFileTypes: true })) {
+        if (!f.isFile() || !/\.(js|css|svg|txt|webmanifest)$/.test(f.name)) continue;
+        const path = join(f.parentPath, f.name), body = await readFile(path);
+        if (body.length < 700) continue;
+        await writeFile(path + '.br', brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
+        await writeFile(path + '.gz', gzipSync(body, { level: 9 }));
+      }
     },
   }],
   test: { include: ['tests/unit/**/*.test.js', 'tests/integration/**/*.test.js'], testTimeout: 60000, hookTimeout: 60000, fileParallelism: false },

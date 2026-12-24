@@ -42,7 +42,7 @@ async function enter(page) {
   await page.getByRole('link', { name: 'Play now' }).click();
   await page.getByRole('radio', { name: /Mathematics/ }).click();
   await page.getByRole('button', { name: 'Play a Stranger' }).click();
-  await expect(page.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
+  await expect(page.locator('.finding, .versus').first()).toBeVisible(); // the second player is often matched at once
 }
 async function answer(page, right) {
   const { rows: [q] } = await db.query("select q.correct_index from match_questions q join matches m on m.id = q.match_id where m.status = 'active' and q.text = $1 and q.position = $2 order by m.created_at desc limit 1", [await page.locator('.q').innerText(), Number((await page.locator('.mid').innerText()).match(/Question (\d)/)[1]) - 1]);

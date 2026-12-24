@@ -57,7 +57,7 @@ export async function startAuth(db, port) {
 }
 
 export async function startServer({ port, databaseUrl, supabaseUrl, env = {} }) {
-  const child = spawn('node', ['server/index.js'], { env: { ...process.env, NODE_ENV: 'test', PORT: port, PUBLIC_URL: `http://localhost:${port}`, DATABASE_URL: databaseUrl, DATABASE_SSL: 'off', SUPABASE_URL: supabaseUrl, SUPABASE_PUBLISHABLE_KEY: 'test-key', HASH_SECRET: 'test', TRUST_PROXY: '1', SHUTDOWN_GRACE_MS: '0', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn('node', ['--max-old-space-size=160', '--max-semi-space-size=2', 'server/index.js'], { env: { ...process.env, NODE_ENV: 'test', PORT: port, PUBLIC_URL: `http://localhost:${port}`, DATABASE_URL: databaseUrl, DATABASE_SSL: 'off', SUPABASE_URL: supabaseUrl, SUPABASE_PUBLISHABLE_KEY: 'test-key', HASH_SECRET: 'test', TRUST_PROXY: '1', SHUTDOWN_GRACE_MS: '0', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { child.stdout.on('data', (d) => /is running/.test(d) && ok()); child.on('exit', (c) => no(new Error(`server stopped with code ${c}`))); });
   return { url: `http://localhost:${port}`, stop: () => new Promise((r) => { child.removeAllListeners('exit'); child.on('exit', r); child.kill('SIGTERM'); }) };
 }

@@ -56,8 +56,15 @@ async function show(first) {
   }
 }
 
+// Fetches a page's code as soon as a finger lands on its link, so it opens the moment it lifts.
+const warm = (e) => { const a = e.target.closest?.('a[href]'); if (a?.origin === location.origin) for (const [re, load] of ROUTES) if (re.test(a.pathname)) { load().catch(() => {}); break; } };
+for (const e of ['pointerover', 'touchstart']) document.addEventListener(e, warm, { passive: true });
+(window.requestIdleCallback ?? ((f) => setTimeout(f, 2500)))(() => { if (!navigator.connection?.saveData) import('./pages/play.js').catch(() => {}); }, { timeout: 6000 });
+if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
 export function go(url, { replace } = {}) {
   history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  window.dataLayer?.push({ event: 'page_change', page_path: location.pathname });
   scrollTo(0, 0);
   return show().then(() => { if (!replace) main.focus({ preventScroll: true }); });
 }

@@ -1,30 +1,50 @@
-// Dresses a character on the server, so a leaderboard loads one small picture per player.
-import sharp from 'sharp';
+// Pictures drawn on request (characters and share previews), kept on disk and drawn by a helper process.
+import { fork } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_LOOK, layers, validLook } from '../../shared/wardrobe.js';
+import { layers, validLook, DEFAULT_LOOK } from '../../shared/wardrobe.js';
 
-sharp.cache(false);
-sharp.concurrency(1);
-const path = (x) => fileURLToPath(new URL(`../../dist/wear/${x}.webp`, import.meta.url));
-const done = new Map();
+const dir = mkdtempSync(join(tmpdir(), 'countybattle-')), KEEP = 5000 /* pictures on disk */, REST_MS = 8000, JOBS_EACH = 250;
+process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+const ready = new Map(), making = new Map(), waiting = new Map();
+let helper = null, jobs = 0, next = 0, rest;
 
-// Only two are drawn at a time, which keeps memory low on small servers.
-let free = 2;
-const line = [];
-async function turn(work) {
-  if (free) free--; else await new Promise((r) => line.push(r));
-  try { return await work(); } finally { if (line.length) line.shift()(); else free++; }
+function start() {
+  const h = helper = fork(fileURLToPath(new URL('./draw.js', import.meta.url)), { env: { ...process.env, MALLOC_ARENA_MAX: '1' }, execArgv: ['--max-old-space-size=96', '--max-semi-space-size=2'] });
+  jobs = 0;
+  h.on('message', ({ id, size, error }) => { const w = waiting.get(id); waiting.delete(id); if (error) w?.no(new Error(error)); else w?.ok(size); idle(); });
+  h.on('exit', () => { if (helper === h) helper = null; for (const [id, w] of waiting) if (w.h === h) { waiting.delete(id); w.no(new Error('The picture helper stopped.')); } });
 }
-
-// kind: 'full' (600 x 900) or 'face' (160 x 160, from pieces stored at that size)
-export function avatarImage(code, kind = 'full', format = 'webp') {
-  if (!validLook(code)) code = DEFAULT_LOOK;
-  const key = `${code}-${kind}-${format}`, old = done.get(key);
-  if (old) { done.delete(key); done.set(key, old); return old; }
-  const [first, ...rest] = layers(code).map((x) => path(kind === 'face' ? `face-size/${x}` : x));
-  const made = turn(() => { const img = sharp(first).composite(rest.map((input) => ({ input }))); return format === 'png' ? img.png({ compressionLevel: 4 }).toBuffer() : img.webp({ quality: 86, effort: 2 }).toBuffer(); });
-  made.catch(() => done.delete(key));
-  done.set(key, made);
-  if (done.size > 800) done.delete(done.keys().next().value);
-  return made;
+function idle() {
+  clearTimeout(rest);
+  if (!waiting.size) rest = setTimeout(() => { helper?.disconnect(); helper = null; }, jobs >= JOBS_EACH ? 0 : REST_MS).unref();
 }
+// Gives back { path, size, type }. The same picture is never drawn twice at once.
+function draw(name, type, job) {
+  const old = ready.get(name);
+  if (old) { ready.delete(name); ready.set(name, old); return old; }
+  if (!making.has(name)) {
+    const out = join(dir, name);
+    making.set(name, new Promise((ok, no) => {
+      if (!helper) start();
+      clearTimeout(rest);
+      jobs++;
+      const id = ++next;
+      waiting.set(id, { ok, no, h: helper });
+      helper.send({ id, out, ...job, ...(job.svg && { svg: job.svg() }) });
+    }).then((size) => {
+      const file = { path: out, size, type };
+      ready.set(name, file);
+      if (ready.size > KEEP) { const [k, f] = ready.entries().next().value; ready.delete(k); unlink(f.path).catch(() => {}); }
+      return file;
+    }).finally(() => making.delete(name)));
+  }
+  return making.get(name);
+}
+const pieces = (code, face) => layers(validLook(code) ? code : DEFAULT_LOOK).map((x) => (face ? `face-size/${x}` : x));
+// kind: 'full' (600 x 900) or 'face' (160 x 160)
+export const avatarImage = (code, kind = 'full') => draw(`${code}-${kind}.webp`, 'image/webp', { pieces: pieces(code, kind === 'face') });
+export const previewImage = (slug, svg, people = {}) => draw(`og-${slug}.png`, 'image/png', { svg, people: Object.fromEntries(Object.entries(people).map(([k, code]) => [k, pieces(code)])) });

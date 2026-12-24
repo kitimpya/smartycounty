@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
-import { readdir, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
@@ -16,31 +18,31 @@ import { loadTemplate, renderPage, sitemap, robots } from './http/pages.js';
 import { ogImage } from './http/og.js';
 import { avatarImage } from './http/avatar.js';
 import { validLook } from '../shared/wardrobe.js';
-import { SECURITY, reply, json, squeeze } from './http/kit.js';
+import { SECURITY, reply, json } from './http/kit.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 
-// The built site is small, so it is compressed once at start-up and served from memory.
+// Files are read from disk as they are asked for. The build has already compressed the text ones.
 const files = new Map();
 async function loadFiles() {
   for (const f of await readdir(dist, { recursive: true, withFileTypes: true })) {
-    if (!f.isFile() || f.name.endsWith('.html')) continue;
-    const full = join(f.parentPath, f.name), body = await readFile(full), ext = extname(f.name);
-    const text = !['.woff2', '.png', '.webp', '.jpg', '.ico', '.mp3'].includes(ext);
-    files.set('/' + relative(dist, full).split(sep).join('/'), {
-      type: TYPES[ext] ?? 'application/octet-stream', body,
-      br: text ? await squeeze(body, 'br', true) : null, gzip: text ? await squeeze(body, 'gzip') : null,
-    });
+    if (!f.isFile() || /\.(html|br|gz)$/.test(f.name)) continue;
+    const path = join(f.parentPath, f.name), size = async (x) => (await stat(path + x).catch(() => null))?.size;
+    files.set('/' + relative(dist, path).split(sep).join('/'), { path, type: TYPES[extname(f.name)] ?? 'application/octet-stream', size: await size(''), br: await size('.br'), gz: await size('.gz') });
   }
 }
-
-function serveFile(req, res, path, file) {
-  const accept = req.headers['accept-encoding'] ?? '';
-  const v = (/\bbr\b/.test(accept) && file.br) || (/\bgzip\b/.test(accept) && file.gzip) || { body: file.body };
-  res.writeHead(200, { 'content-type': file.type, 'content-length': v.body.length, vary: 'accept-encoding', 'cache-control': /^\/(assets|fonts)\//.test(path) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400', ...(v.encoding && { 'content-encoding': v.encoding }) });
-  res.end(req.method === 'HEAD' ? undefined : v.body);
+function stream(req, res, path, headers) {
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end();
+  return pipeline(createReadStream(path), res).catch(() => res.destroy());
 }
+const KEEP = [[/^\/(assets|fonts)\//, 'public, max-age=31536000, immutable'], [/^\/sw\.js$/, 'no-cache'], [/^\/(art|wear|audio|cards)\//, 'public, max-age=2592000']];
+function serveFile(req, res, path, f) {
+  const accept = req.headers['accept-encoding'] ?? '', way = f.br && /\bbr\b/.test(accept) ? 'br' : f.gz && /\bgzip\b/.test(accept) ? 'gz' : null;
+  return stream(req, res, way ? `${f.path}.${way}` : f.path, { 'content-type': f.type, 'content-length': way ? f[way] : f.size, 'cache-control': KEEP.find(([re]) => re.test(path))?.[1] ?? 'public, max-age=86400', ...(f.br && { vary: 'accept-encoding' }), ...(way && { 'content-encoding': way === 'br' ? 'br' : 'gzip' }) });
+}
+const servePicture = (req, res, p, seconds) => stream(req, res, p.path, { 'content-type': p.type, 'content-length': p.size, 'cache-control': `public, max-age=${seconds}` });
 
 async function handle(req, res) {
   for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
@@ -73,14 +75,14 @@ async function handle(req, res) {
   if (look) {
     if (!validLook(look[1])) { res.writeHead(404); return res.end(); }
     if (!allow(`avatar:${ip}`, 1500, 60)) { res.writeHead(429); return res.end(); }
-    return reply(req, res, 200, await avatarImage(look[1], look[2] ? 'face' : 'full'), { 'content-type': 'image/webp', 'cache-control': 'public, max-age=2592000' });
+    return servePicture(req, res, await avatarImage(look[1], look[2] ? 'face' : 'full'), 2592000);
   }
   const og = /^\/og\/(\w+)\.png$/.exec(path);
   if (og) {
     if (!allow(`og:${ip}`, 60, 60)) { res.writeHead(429); return res.end(); }
     const png = await ogImage(og[1]);
     if (!png) { res.writeHead(404); return res.end(); }
-    return reply(req, res, 200, png, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+    return servePicture(req, res, png, 86400);
   }
   if (path.startsWith('/assets/') || /\.\w{2,5}$/.test(path) && !path.startsWith('/u/')) { res.writeHead(404); return res.end(); }
   const { status, html } = await renderPage(path);

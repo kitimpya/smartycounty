@@ -25,9 +25,12 @@ export const config = {
   // Paystack takes the Ksh 149 for website links. Without the key, that option is hidden.
   paystackSecret: env.PAYSTACK_SECRET_KEY || '',
   paystackUrl: url('PAYSTACK_API_URL', 'https://api.paystack.co'),
+  // Google Tag Manager. Set GTM_ID to nothing to switch analytics off. It never runs on a test address.
+  gtmId: env.GTM_ID ?? 'GTM-W86T78QV',
   // Turns IP addresses into codes that cannot be read back. Set it, or the codes change on every restart.
   hashSecret: env.HASH_SECRET || randomBytes(16).toString('hex'),
 };
+if (!config.publicUrl.startsWith('https://') || !/^GTM-[A-Z0-9]+$/.test(config.gtmId)) config.gtmId = '';
 config.origins = new Set([config.publicUrl, ...config.allowedOrigins]);
 
 if (config.production) {
