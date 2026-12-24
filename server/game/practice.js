@@ -8,7 +8,7 @@ import { pickQuestions } from '../questions/index.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
 import { POINTS } from '../../shared/game.js';
 
-const NAMES = ['Simba wa Mara', 'Chui Mjanja', 'Duma Express', 'Ndovu Mkuu', 'Kifaru Chuma', 'Twiga Mrefu', 'Sungura Mjanja', 'Kobe Mzee', 'Nyati Hodari', 'Mamba wa Tana', 'Tai wa Kirinyaga', 'Kasuku Msomi', 'Malkia wa Savanna', 'Shujaa wa Rift', 'Nahodha wa Pwani', 'Profesa Bundi'];
+const NAMES = ['Wanjiku', 'Otieno', 'Kiprop', 'Mutua', 'Achieng', 'Barasa', 'Nyambura', 'Chebet', 'Kamau', 'Mwende', 'Omondi', 'Halima', 'Kipchumba', 'Nafula', 'Moraa', 'Juma', 'Lekishon', 'Wambui', 'Abdi', 'Kerubo', 'Mwangi', 'Zawadi', 'Ekai', 'Muthoni'];
 const RIGHT = { standard: 0.62, advanced: 0.48 };
 
 export class Practice extends Match {
