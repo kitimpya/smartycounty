@@ -19,6 +19,8 @@ const hit = async (path, body, key, method = 'POST') => { const r = await fetch(
 const login = async (email) => { await hit('login/code', { email }); return (await hit('login', { email, code: mailed(email.toLowerCase()) })).data.key; };
 const totals = async (p) => (await db.query('select * from player_statistics where profile_id = $1', [p.profileId])).rows[0];
 const county = async (id) => (await db.query('select * from county_statistics where county_id = $1', [id])).rows[0];
+// The main sitemap, then every group it points to.
+const wholeMap = async () => { const main = await (await fetch(`${app.url}/sitemap.xml`)).text(); return (await Promise.all([...main.matchAll(/<loc>([^<]+)<\/loc>/g)].map(async (m) => (await fetch(m[1])).text()))).join('\n'); };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe('ranked matches', () => {
@@ -441,13 +443,13 @@ describe('pages for search engines and shared links', () => {
     expect(png.headers.get('content-type')).toBe('image/png');
     expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(10000);
     await db.query("update profiles set allow_indexing = true where id = (select e.profile_id from scoring_events e join profiles p on p.id = e.profile_id where p.status = 'active' limit 1)");
-    const map = await (await fetch(`${app.url}/sitemap.xml`)).text();
+    const map = await wholeMap();
     expect(map.match(/\/county\//g)).toHaveLength(47);
     expect((await fetch(`${app.url}/nope`)).status).toBe(404);
   });
 
   it('is ready for Google: every listed page opens, can be indexed and describes itself', async () => {
-    const map = await (await fetch(`${app.url}/sitemap.xml`)).text(), listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const map = await wholeMap(), listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(new Set(listed).size).toBe(listed.length);
     expect(listed.filter((u) => u.includes('/u/'))).toHaveLength(1);
     expect(map).toMatch(/<lastmod>\d{4}-\d\d-\d\dT/);

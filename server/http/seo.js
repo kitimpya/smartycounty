@@ -41,12 +41,19 @@ export function graph(path, page) {
 }
 
 const day = (d) => (d ? new Date(d).toISOString() : null);
+// /sitemap.xml lists one sitemap for each group, so Search Console shows how each group is doing.
 let saved = { until: 0 };
-export async function sitemap() {
-  if (Date.now() > saved.until) saved = { until: Date.now() + 600000, xml: await buildSitemap() };
-  return saved.xml;
+export async function sitemap(group) {
+  if (Date.now() > saved.until) saved = { until: Date.now() + 600000, groups: await sitemapGroups() };
+  const { groups } = saved, head = '<?xml version="1.0" encoding="UTF-8"?>\n', ns = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+  const entry = (tag, address, when) => `<${tag}><loc>${esc(url(address))}</loc>${when ? `<lastmod>${when}</lastmod>` : ''}</${tag}>`;
+  if (!group) {
+    const newest = (rows) => rows.map((r) => r[1]).filter(Boolean).sort().at(-1);
+    return `${head}<sitemapindex ${ns}>\n${Object.entries(groups).map(([name, rows]) => entry('sitemap', `/sitemap-${name}.xml`, newest(rows))).join('\n')}\n</sitemapindex>\n`;
+  }
+  return Object.hasOwn(groups, group) ? `${head}<urlset ${ns}>\n${groups[group].map(([p, when]) => entry('url', p, when)).join('\n')}\n</urlset>\n` : null;
 }
-async function buildSitemap() {
+async function sitemapGroups() {
   const [people, counties, categories] = await Promise.all([
     many("select p.username, (select max(created_at) from scoring_events e where e.profile_id = p.id) as at from profiles p where status = 'active' and allow_indexing order by last_seen_at desc limit 5000"),
     many('select county_id as id, max(created_at) as at from scoring_events group by 1'),
@@ -54,9 +61,13 @@ async function buildSitemap() {
   ]);
   // Dates come from the last match that changed the page. A page with no known date gets none, because Google stops trusting guessed ones.
   const at = (rows, key) => day(rows.find((r) => r.id === key)?.at), latest = day(counties.reduce((a, r) => (!a || r.at > a ? r.at : a), null));
-  const rows = [['/', latest], ['/leaderboards', latest], ['/leaderboards/players', latest], ['/leaderboards/streaks', latest], ['/how-to-play', UPDATED], ['/brand'], ['/donate'], ['/privacy', UPDATED], ['/terms', UPDATED],
-    ...CATEGORIES.map((c) => [`/category/${c.slug}`, at(categories, c.id)]), ...COUNTIES.map((c) => [`/county/${c.slug}`, at(counties, c.id)]), ...people.map((p) => [`/u/${p.username}`, day(p.at)])];
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.map(([p, when]) => `<url><loc>${esc(url(p))}</loc>${when ? `<lastmod>${when}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
+  const players = people.map((p) => [`/u/${p.username}`, day(p.at)]);
+  return {
+    pages: [['/', latest], ['/how-to-play', UPDATED], ['/brand'], ['/donate'], ['/privacy', UPDATED], ['/terms', UPDATED]],
+    leaderboards: [['/leaderboards', latest], ['/leaderboards/players', latest], ['/leaderboards/streaks', latest], ...CATEGORIES.map((c) => [`/category/${c.slug}`, at(categories, c.id)])],
+    counties: COUNTIES.map((c) => [`/county/${c.slug}`, at(counties, c.id)]),
+    ...(players.length && { players }), // Google reports an empty sitemap as an error
+  };
 }
 
 // Nothing is blocked. Private pages carry "noindex", which a search engine can only see if it may open them,

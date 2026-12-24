@@ -71,7 +71,12 @@ async function handle(req, res) {
   const file = files.get(path);
   if (file) return serveFile(req, res, path, file);
   if (path === '/robots.txt') return reply(req, res, 200, robots(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
-  if (path === '/sitemap.xml') return reply(req, res, 200, await sitemap(), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+  const map = /^\/sitemap(?:-([a-z]+))?\.xml$/.exec(path);
+  if (map) {
+    const xml = await sitemap(map[1]);
+    if (!xml) { res.writeHead(404); return res.end(); }
+    return reply(req, res, 200, xml, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+  }
   if (path === '/llms.txt') return reply(req, res, 200, llms(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
   // One address for each page: common misspellings and extra slashes go to the real one.
   const real = path === '/llm.txt' ? '/llms.txt' : path === '/index.html' ? '/' : /^\/[^/\\].*\/$/.test(url.pathname) ? path : null;

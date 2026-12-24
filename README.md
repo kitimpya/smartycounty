@@ -58,7 +58,7 @@ Download cards use the two backgrounds, green and black, in `public/cards`. Thei
 
 ## Search engines and AI assistants
 
-`server/http/seo.js` writes `/sitemap.xml`, `/robots.txt`, `/llms.txt` and the structured data on every public page. The words of the rules, privacy and terms pages are in `shared/info.js`. Change `UPDATED` there when they change.
+`server/http/seo.js` writes `/sitemap.xml` (it links to one sitemap each for pages, leaderboards, counties and players), `/robots.txt`, `/llms.txt` and the structured data on every public page. The words of the rules, privacy and terms pages are in `shared/info.js`. Change `UPDATED` there when they change.
 
 ## Guests and login
 
