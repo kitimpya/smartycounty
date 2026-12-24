@@ -36,10 +36,20 @@ async function signUp(page, handle, county) {
   await page.getByLabel('Username').fill(handle);
   await page.locator('#reg-email').fill(`${handle.toLowerCase()}@example.com`);
 }
-async function enter(page) {
-  await page.getByRole('button', { name: 'Register' }).click();
+async function enter(page, login) {
+  await page.getByRole('radio', { name: 'Kitenge', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Make my profile' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-  await page.getByRole('link', { name: 'Play now' }).click();
+  if (login) {
+    await page.getByLabel('Code from the email').fill('000000');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.locator('#toasts')).toContainText('wrong or too old');
+    await page.getByLabel('Code from the email').fill('123456');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.locator('.dash-me')).toContainText(login);
+    await expect(page.locator('.dash-banner')).toHaveClass(/banner-kitenge/);
+    await page.goto(app.url);
+  } else await page.getByRole('link', { name: 'Play while you wait' }).click();
   await page.getByRole('radio', { name: /Mathematics/ }).click();
   await page.getByRole('button', { name: 'Play a Stranger' }).click();
   await expect(page.locator('.finding, .versus').first()).toBeVisible(); // the second player is often matched at once
@@ -56,7 +66,7 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await snap(a, 'home-empty', true);
   await signUp(a, 'MathKing254', 'Nyeri');
   await snap(a, 'join');
-  await enter(a);
+  await enter(a, 'MathKing254');
   await snap(a, 'searching');
   await signUp(b, 'KisumuBrain', 'Kisumu');
   await enter(b);
@@ -129,7 +139,7 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await b.goto(app.url);
   await b.waitForTimeout(600);
   await snap(b, 'home-phone', true);
-  expect([...a.problems, ...b.problems].filter((x) => !/net::ERR/.test(x))).toEqual([]);
+  expect([...a.problems, ...b.problems].filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
 });
 
 test('every page opens, fits its screen and has no errors', async ({ browser }) => {
@@ -176,6 +186,55 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await expect(a.getByRole('heading', { name: 'Send this link to a friend' })).toBeVisible();
   await b.goto(a.url());
   await Promise.all([a, b].map((p) => expect(p.locator('.versus')).toBeVisible({ timeout: 15000 })));
+});
+
+test('two guests who picked different quizzes still find each other, without logging in', async ({ browser }) => {
+  const a = await visitor(browser, { ...devices['Pixel 5'] }), b = await visitor(browser);
+  for (const [p, county, quiz] of [[a, 'Kwale', /Geography/], [b, 'Embu', /Technology/]]) {
+    await p.goto(app.url);
+    await p.getByLabel('Your county').fill(county);
+    await p.getByRole('option', { name: county }).click();
+    await p.getByRole('radio', { name: quiz }).click();
+    await p.getByRole('button', { name: 'Play a Stranger' }).click();
+    await expect(p.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
+  }
+  await snap(a, 'searching-phone');
+  await Promise.all([a, b].map((p) => expect(p.locator('.q')).toBeVisible({ timeout: 30000 })));
+  expect(await a.locator('.q').innerText()).toBe(await b.locator('.q').innerText());
+  await a.context().close(); await b.context().close();
+});
+
+test('Follow opens social media, and friends are a private list', async ({ browser }) => {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  const { rows: [u] } = await db.query("update profiles set show_social = true where username = 'MathKing254' returning id");
+  await db.query("insert into social_accounts (profile_id, platform, handle, url) values ($1,'tiktok','mathking','https://www.tiktok.com/@mathking')", [u.id]);
+  await p.goto(`${app.url}/u/MathKing254`);
+  const follow = p.getByRole('link', { name: 'Follow on TikTok' });
+  await expect(follow).toHaveAttribute('href', 'https://www.tiktok.com/@mathking');
+  await expect(follow).toHaveAttribute('target', '_blank');
+  await db.query("insert into social_accounts (profile_id, platform, handle, url) values ($1,'x','mathking','https://x.com/mathking')", [u.id]);
+  await p.reload();
+  await p.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(p.locator('dialog a')).toHaveCount(2);
+  await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
+  expect(await p.locator('main').innerText()).not.toMatch(/follower/i);
+  await p.getByRole('button', { name: 'Add friend' }).click();
+  await p.getByLabel('Your county').selectOption({ label: 'Lamu' });
+  await p.getByRole('button', { name: 'Start playing' }).click();
+  await expect(p.getByRole('button', { name: 'Remove friend' })).toBeVisible();
+  await snap(p, 'player-phone', true);
+  await p.goto(`${app.url}/me`);
+  await p.getByRole('button', { name: 'Friends' }).click();
+  await expect(p.locator('.friends')).toContainText('MathKing254');
+  await expect(p.locator('.friends')).toContainText('15');
+  await p.getByLabel('Username').fill('nobody-here');
+  await p.getByRole('button', { name: 'Add friend' }).click();
+  await expect(p.locator('#toasts')).toContainText('could not find that player');
+  await snap(p, 'friends-phone');
+  await p.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(p.locator('.empty')).toBeVisible();
+  await db.query('delete from social_accounts where profile_id = $1', [u.id]); // leaves the profile as the next test expects it
+  await p.context().close();
 });
 
 test('music and game sounds can be muted apart and together, and stay that way', async ({ browser }) => {

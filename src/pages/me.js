@@ -1,7 +1,7 @@
 import { html, render, $, n, toast, confirmBox, dialog } from '../lib/dom.js';
 import { api, cfg, signOut } from '../lib/net.js';
 import { reconnect } from '../lib/live.js';
-import { state, loadMe } from '../lib/state.js';
+import { state, prefs, loadMe } from '../lib/state.js';
 import { cardDialog, makeCard, copy } from '../lib/share.js';
 import { overall, categoryTable, badges, cabinet, historyTable, verified } from '../lib/profile.js';
 import { DI, dashFrame, dashHead, markTab, stat, bars, wireBars, labelCells } from '../lib/dash.js';
@@ -12,6 +12,7 @@ import { COUNTIES } from '../../shared/counties.js';
 import { avatar } from '../lib/art.js';
 import { wardrobe, lookActions } from '../lib/wardrobe.js';
 import { followRow } from '../lib/follow.js';
+import { bannerOf, bannerPicker } from '../lib/banner.js';
 import { mark } from '../lib/icons.js';
 import { PLATFORM_NAMES, WEBSITE_PRICE, siteName } from '../../shared/social.js';
 
@@ -29,7 +30,7 @@ function linksBox() {
       <label class="check"><input type="checkbox" data-act="toggle" data-key="showSocial" ${profile.showSocial ? html`checked` : ''}><span>Show these icons on my public profile</span></label>` : ''}</div>
     <div class="stack"><h3>Your website</h3>${profile.websitePaid
     ? html`<p class="muted">Paid. Your website shows on your profile. Change it whenever you like.</p><form class="row" data-submit="website"><label class="sr" for="site">Website</label><input class="input" style="flex:1 1 260px" id="site" name="website" inputmode="url" autocapitalize="off" spellcheck="false" value="${profile.website ?? ''}" placeholder="www.yourbusiness.co.ke"><button class="btn">Save website</button></form>`
-    : websiteSales ? html`<p class="muted">Show your website or business on your profile for <b>Ksh ${WEBSITE_PRICE}</b>. You pay once, with M-Pesa, Airtel Money or card through Paystack.</p>${anonymous ? html`<p>Register first, so you never lose what you paid for. <a class="text-link" href="/join">Register</a></p>` : html`<form class="row" data-submit="buySite"><label class="sr" for="site">Website</label><input class="input" style="flex:1 1 260px" id="site" name="website" inputmode="url" autocapitalize="off" spellcheck="false" required value="${profile.website ?? ''}" placeholder="www.yourbusiness.co.ke"><button class="btn primary">Pay Ksh ${WEBSITE_PRICE}</button></form>`}`
+    : websiteSales ? html`<p class="muted">Show your website or business on your profile for <b>Ksh ${WEBSITE_PRICE}</b>. You pay once, with M-Pesa, Airtel Money or card through Paystack.</p>${anonymous ? html`<p>Log in first, so you never lose what you paid for. <a class="text-link" href="/join">Log in</a></p>` : html`<form class="row" data-submit="buySite"><label class="sr" for="site">Website</label><input class="input" style="flex:1 1 260px" id="site" name="website" inputmode="url" autocapitalize="off" spellcheck="false" required value="${profile.website ?? ''}" placeholder="www.yourbusiness.co.ke"><button class="btn primary">Pay Ksh ${WEBSITE_PRICE}</button></form>`}`
     : html`<p class="muted">Website links are coming soon.</p>`}</div>`;
 }
 const redrawLinks = async () => { await loadMe(true); if ($('#links-box')) render($('#links-box'), linksBox()); };
@@ -48,10 +49,12 @@ async function finishPayment(reference) {
 }
 
 const TABS = [
-  ['Main menu', [['overview', 'Overview', DI.grid], ['look', 'My character', DI.person], ['trophies', 'Trophies', DI.cup], ['matches', 'Matches', DI.swords]]],
+  ['Main menu', [['overview', 'Overview', DI.grid], ['look', 'My character', DI.person], ['trophies', 'Trophies', DI.cup], ['matches', 'Matches', DI.swords], ['friends', 'Friends', DI.people]]],
   ['Features', [['cards', 'Share cards', DI.card], ['links', 'Links', DI.link]]],
   ['General', [['settings', 'Settings', DI.cog]]],
 ];
+let friends = [];
+const loadFriends = async () => { friends = await api('friends'); };
 let tab = 'overview', range = 'week', activity = null;
 const day = (d, o) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', o);
 function chartRows() {
@@ -73,18 +76,20 @@ const VIEWS = {
         <section class="patch stack" id="chart-box">${chartBox()}</section></div>
       <section class="patch stack"><div class="row between"><h2>Recent matches</h2><button type="button" class="text-link" data-act="tab" data-id="matches">View all</button></div>${historyTable({ ...p.history, total: 0, rows: p.history.rows.slice(0, 5) })}</section>`;
   },
-  look: () => html`${dashHead('My character', 'Dress up, then pick the badge and trophies people see first.')}${wardrobe(state.me.profile, p)}`,
+  look: () => html`${dashHead('My character', 'Dress up, then pick the banner, badge and trophies people see first.')}<section class="patch stack"><h2>Banner</h2><p class="muted">It shows at the top of your profile.</p>${bannerPicker(state.me.profile.banner)}</section>${wardrobe(state.me.profile, p)}`,
+  friends: () => html`${dashHead('Friends', 'Add players to see how they are doing. Only you can see this list.')}<section class="patch stack"><form class="row" data-submit="addFriend"><label class="sr" for="friend">Username</label><input class="input" style="flex:1 1 220px" id="friend" name="friend" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="40" required placeholder="Your friend's username"><button class="btn primary">Add friend</button></form></section>
+    ${friends.length ? html`<ul class="friends">${friends.map((f) => html`<li class="patch"><div class="who">${avatar(f.avatar, 52)}<div><a href="/u/${f.username}"><b>${f.username}</b></a><small>${f.county}</small></div>${f.online ? html`<span class="tag good">Online</span>` : ''}</div><dl><div><dt>Points</dt><dd class="num">${n(f.points)}</dd></div><div><dt>Won</dt><dd class="num">${f.winRate}%</dd></div><div><dt>Streak</dt><dd class="num">${n(f.streak)}</dd></div></dl><div class="row"><button class="btn small" data-act="challengeFriend" data-name="${f.username}">Challenge</button><button class="text-link small-text" data-act="unfollow" data-name="${f.username}">Remove</button></div></li>`)}</ul>` : html`<section class="patch"><p class="empty">No friends here yet. Type a username above, or press Add friend on any player's profile.</p></section>`}`,
   trophies: () => html`${dashHead('Trophies', 'Everything you have won so far.')}<section class="patch stack"><h2>Best in each category</h2>${cabinet(p.earned)}</section><section class="patch stack"><h2>Streak medals</h2>${badges(p.achievements)}</section>`,
   matches: () => html`${dashHead('Matches', 'Your results, newest first.')}<section class="patch stack"><h2>By category</h2>${categoryTable(p, (c) => html`<td><button class="text-link small-text" data-act="catCard" data-id="${c.id}">Get card</button></td>`)}</section><section class="patch stack"><h2>Match history</h2><div id="history">${historyTable(p.history)}</div></section>`,
   cards: () => html`${dashHead('Share cards', 'Each card is a JPG you can post anywhere.')}<div class="stats">${[['stats', 'My statistics', DI.grid], ['streak', 'Winning streak', DI.flame], ['national-rank', 'Rank in Kenya', DI.rank], ['county-rank', `Rank in ${state.me.profile.county}`, DI.flag]].map(([k, t, i]) => html`<button type="button" class="card-pick" data-act="card" data-kind="${k}"><span class="stat-icon">${i}</span><b>${t}</b><small>Make the card</small></button>`)}</div>`,
   links: () => html`${dashHead('Links', 'Let people follow you and find your business.')}<section class="patch stack-l" id="links-box">${linksBox()}</section>`,
   settings() {
     const { profile, email, anonymous, admin, countyChangeDays } = state.me;
-    return html`${dashHead('Settings', anonymous ? 'You are playing as a guest.' : `Signed in as ${email}.`)}
+    return html`${dashHead('Settings', anonymous ? 'You are playing as a guest.' : `Logged in as ${email}.`)}
       <section class="patch stack-l"><form class="field" data-submit="rename"><label for="username">Username</label><div class="row"><input class="input" style="flex:1 1 200px;width:auto" id="username" name="username" maxlength="20" autocapitalize="off" spellcheck="false" value="${profile.username}"><button class="btn">Save</button></div><p class="help">3 to 20 letters or numbers. Links to your old name stop working.</p></form>
       <div class="field"><label for="change">County</label><div class="row"><select class="input" style="flex:1 1 200px;width:auto" id="change">${[...COUNTIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => html`<option value="${c.id}" ${c.id === profile.countyId ? html`selected` : ''}>${c.name}</option>`)}</select><button class="btn" data-act="county">Change county</button></div><p class="help">Once you have played a ranked match you can change county every ${countyChangeDays} days. Points you have earned stay with the old county.</p></div>
       <label class="check"><input type="checkbox" data-act="toggle" data-key="allowIndexing" ${profile.allowIndexing ? html`checked` : ''}><span>Let Google and other search engines list my profile</span></label></section>
-      <section class="patch stack"><h2>Account</h2><div class="row">${admin ? html`<a class="btn" href="/admin">Admin</a>` : ''}<button class="btn" data-act="share">Copy my profile link</button>${anonymous ? html`<a class="btn primary" href="/join">Register</a>` : html`<button class="btn" data-act="out">Sign out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></section>`;
+      <section class="patch stack"><h2>Account</h2><div class="row">${admin ? html`<a class="btn" href="/admin">Admin</a>` : ''}<button class="btn" data-act="share">Copy my profile link</button>${anonymous ? html`<a class="btn primary" href="/join">Make my profile</a>` : html`<button class="btn" data-act="out">Log out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></section>`;
   },
 };
 function paint() {
@@ -97,14 +102,14 @@ function paint() {
 async function draw() {
   const { profile, anonymous, appeal, admin, websiteSales } = state.me;
   if (profile.status !== 'active') {
-    render(el, html`<div class="narrow page stack-l"><section class="patch stack"><h1 style="font-size:1.8rem" class="error">Your account is ${profile.status}</h1><p>${profile.reason}</p>${appeal?.status === 'open' ? html`<p class="muted">We have your appeal and will reply here.</p>` : html`${appeal?.status === 'declined' ? html`<p class="muted">Your last appeal was declined. You can send another.</p>` : ''}<form class="stack" data-submit="appeal"><div class="field"><label for="message">Appeal this decision</label><textarea class="input" id="message" name="message" rows="4" required minlength="10" maxlength="2000" placeholder="Tell us what happened"></textarea></div><div><button class="btn primary">Send appeal</button></div></form>`}</section><div class="row">${anonymous ? '' : html`<button class="btn" data-act="out">Sign out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></div>`);
+    render(el, html`<div class="narrow page stack-l"><section class="patch stack"><h1 style="font-size:1.8rem" class="error">Your account is ${profile.status}</h1><p>${profile.reason}</p>${appeal?.status === 'open' ? html`<p class="muted">We have your appeal and will reply here.</p>` : html`${appeal?.status === 'declined' ? html`<p class="muted">Your last appeal was declined. You can send another.</p>` : ''}<form class="stack" data-submit="appeal"><div class="field"><label for="message">Appeal this decision</label><textarea class="input" id="message" name="message" rows="4" required minlength="10" maxlength="2000" placeholder="Tell us what happened"></textarea></div><div><button class="btn primary">Send appeal</button></div></form>`}</section><div class="row">${anonymous ? '' : html`<button class="btn" data-act="out">Log out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></div>`);
     return;
   }
   [p, activity] = await Promise.all([api(`player/${encodeURIComponent(profile.username)}`), api('me/activity')]);
-  const promo = anonymous ? html`<h3>Keep your scores</h3><p>You are a guest. Register to use this profile on any phone.</p><a class="btn primary small" href="/join">Register</a>`
+  const promo = anonymous ? html`<h3>Make your player profile</h3><p>Save your stats on every device. Free, takes 10 seconds.</p><a class="btn primary small" href="/join">Make my profile</a>`
     : !profile.websitePaid && websiteSales ? html`<h3>Show your website</h3><p>Put your business on your profile for Ksh ${WEBSITE_PRICE}, paid once.</p><button type="button" class="btn primary small" data-act="tab" data-id="links">Add website</button>` : '';
   render(el, dashFrame({ groups: admin ? [...TABS.slice(0, 2), ['General', [...TABS[2][1], ['admin', 'Admin', DI.people]]]] : TABS, tab, promo,
-    top: html`<div class="dash-me who">${avatar(profile.avatar, 52)}<div><b>${profile.username}</b><a href="/u/${profile.username}">View my profile</a></div></div>` }));
+    top: html`<div class="dash-banner ${bannerOf(profile.banner)}"></div><div class="dash-me who">${avatar(profile.avatar, 52)}<div><b>${profile.username}</b><a href="/u/${profile.username}">View my profile</a></div></div>` }));
   paint();
   markTab(tab);
 }
@@ -126,6 +131,7 @@ export default {
     async tab(b) {
       if (b.dataset.id === 'admin') return go('/admin');
       tab = b.dataset.id;
+      if (tab === 'friends') await loadFriends();
       paint(); markTab(tab);
       const top = $('.dash').getBoundingClientRect().top + scrollY - 90;
       if (scrollY > top) scrollTo(0, Math.max(0, top));
@@ -138,6 +144,10 @@ export default {
     async catCard(b) { const r = await dialog(html`<form class="stack"><h2>Which card?</h2><button class="btn wide" value="category-rank">Category rank</button><button class="btn wide" value="category-streak">Category winning streak</button><button type="button" class="text-link" data-close>Cancel</button></form>`); if (r?.button) await cardDialog(makeCard(r.button, b.dataset.id)); },
     async county() { const id = Number($('#change').value); if (id === state.me.profile.countyId) return toast('That is already your county.'); await api('me', { method: 'PATCH', body: { countyId: id } }); await loadMe(true); await draw(); return toast(`You now play for ${state.me.profile.county}.`); },
     async toggle(b) { const on = b.checked; try { await api('me', { method: 'PATCH', body: { [b.dataset.key]: on } }); } catch (e) { b.checked = !on; throw e; } toast('Saved.'); },
+    async banner(b) { await api('me', { method: 'PATCH', body: { banner: b.dataset.id } }); state.me.profile.banner = b.dataset.id; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', x === b)); $('.dash-banner').className = `dash-banner ${bannerOf(b.dataset.id)}`; toast('Banner saved.'); },
+    async addFriend(form) { const { username } = await api(`friends/${encodeURIComponent(form.friend.value.trim())}`, { method: 'PUT' }); await loadFriends(); paint(); toast(`${username} added.`); },
+    async unfollow(b) { await api(`friends/${encodeURIComponent(b.dataset.name)}`, { method: 'DELETE' }); await loadFriends(); paint(); toast(`${b.dataset.name} removed.`); },
+    async challengeFriend(b) { const r = await api('challenge', { method: 'POST', body: { category: prefs.category, difficulty: prefs.difficulty, opponent: b.dataset.name } }); toast(r.delivered ? `${b.dataset.name} has been invited.` : `${b.dataset.name} is offline. Send them the link.`); return go(`/c/${r.code}`); },
     async social(form) { const r = await api('me/social', { method: 'PUT', body: { url: form.url.value } }); await redrawLinks(); toast(`${r.name} added.`); },
     async unlink(b) { await api(`me/social/${b.dataset.id}`, { method: 'DELETE' }); await redrawLinks(); toast('Removed.'); },
     async website(form) { await api('me', { method: 'PATCH', body: { website: form.website.value.trim() } }); await redrawLinks(); toast('Saved.'); },

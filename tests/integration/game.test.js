@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { createDatabase, startAuth, startServer, startPaystack, makePlayer, playMatch } from '../helpers/harness.js';
 
 let db, auth, app, paystack;
@@ -231,6 +231,51 @@ describe('security', () => {
     await p.call('me'); await Promise.all([p.call('me', { as }), p.call('me', { as })]); await pause(200);
     expect(paystack.mail.filter((x) => x.to[0] === 'karibu@example.com').map((x) => x.subject)).toEqual(['Karibu, Karibu']);
     p.ws.close();
+  });
+  it('lets guests play with their own key, then keeps their profile when they log in with an email', async () => {
+    const key = `g.${randomBytes(32).toString('base64url')}`, call = async (path, as, method = 'GET', body) => { const r = await fetch(`${app.url}/api/${path}`, { method, headers: { ...(as && { authorization: `Bearer ${as}` }), ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
+    expect((await call('me', key)).data.profile).toBe(null);
+    const { data: made } = await call('profile', key, 'POST', { countyId: 9, banner: 'lake' });
+    expect((await call('me', key)).data).toMatchObject({ anonymous: true, email: null, profile: { username: made.username, banner: 'lake' } });
+    expect((await call('me', `g.${randomBytes(32).toString('base64url')}`)).data.profile).toBe(null);
+    expect((await call('me', 'g.short')).status).toBe(401);
+    expect((await db.query('select key_hash from private.guest_keys where profile_id = $1', [made.id])).rows[0].key_hash).not.toContain(key.slice(2));
+    await call('me/claim', key, 'POST', { email: 'Mgeni@Example.com' });
+    // Somebody else's email does not open it.
+    const other = await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'other@example.com' });
+    expect((await call('me', other)).data.profile).toBe(null);
+    const uid = await auth.newUser(), mine = await auth.sign(uid, { is_anonymous: false, email: 'mgeni@example.com' });
+    expect((await call('me', mine)).data).toMatchObject({ anonymous: false, profile: { username: made.username, banner: 'lake' } });
+    expect((await call('me', key)).data.profile).toBe(null); // the guest key stops working
+    // An old request is not honoured.
+    const { data: late } = await call('profile', key, 'POST', { countyId: 9 });
+    await call('me/claim', key, 'POST', { email: 'late@example.com' });
+    await db.query("update private.email_claims set expires_at = now() - interval '1 minute' where profile_id = $1", [late.id]);
+    expect((await call('me', await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'late@example.com' }))).data.profile).toBe(null);
+  });
+  it('matches people from different quizzes once one of them has waited', async () => {
+    const [x, y] = await Promise.all([player('WideOne', 11), player('WideTwo', 12)]);
+    x.queue('science');
+    await pause(6500);
+    y.queue('geography', 'advanced');
+    const [m] = await Promise.all([x.wait('matched', undefined, 9000), y.wait('matched', undefined, 9000)]);
+    expect([m.category, m.difficulty]).toEqual(['geography', 'advanced']); // the newer player gets the quiz they chose
+    expect(x.log.some((z) => z.t === 'widened')).toBe(true);
+    [x, y].forEach((p) => p.ws.close());
+  });
+  it('keeps a private list of friends', async () => {
+    const [x, y] = await Promise.all([player('FriendOne', 13), player('FriendTwo', 14)]);
+    expect((await x.call('friends/friendtwo', { method: 'PUT' })).data.username).toBe('FriendTwo');
+    await x.call('friends/FriendTwo', { method: 'PUT' });
+    expect((await x.call('friends/FriendOne', { method: 'PUT' })).status).toBe(400);
+    expect((await x.call('friends/nobody.at.all', { method: 'PUT' })).status).toBe(404);
+    expect((await x.call('friends', { as: null })).status).toBe(401);
+    expect((await x.call('friends')).data).toMatchObject([{ username: 'FriendTwo', points: 0, online: true }]);
+    expect((await y.call('friends')).data).toEqual([]);
+    expect(JSON.stringify((await y.call('player/FriendTwo')).data)).not.toMatch(/follower/i);
+    await x.call('friends/FriendTwo', { method: 'DELETE' });
+    expect((await x.call('friends')).data).toEqual([]);
+    [x, y].forEach((p) => p.ws.close());
   });
   it('refuses forged tokens, other websites and visitors', async () => {
     const forged = 'eyJhbGciOiJub25lIn0.' + Buffer.from('{"sub":"x"}').toString('base64url') + '.';

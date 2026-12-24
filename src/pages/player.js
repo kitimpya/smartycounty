@@ -6,11 +6,13 @@ import { labelCells } from '../lib/dash.js';
 import { tiles, overall, categoryTable, badges, cabinet, historyTable, verified } from '../lib/profile.js';
 import { figure, roleBadge } from '../lib/art.js';
 import { ensurePlayer } from '../lib/guest.js';
-import { followRow } from '../lib/follow.js';
+import { followRow, followButton, followDialog } from '../lib/follow.js';
 import { shelf } from '../lib/wardrobe.js';
+import { bannerOf } from '../lib/banner.js';
 import { REPORT_PLAYER_REASONS } from '../../shared/game.js';
 
-let p;
+let p, friend = false;
+const friendText = () => (friend ? 'Remove friend' : 'Add friend');
 const signedIn = ensurePlayer;
 
 export default {
@@ -19,9 +21,10 @@ export default {
     [p] = await Promise.all([api(`player/${encodeURIComponent(username)}`, { auth: false }), loadMe().catch(() => {})]);
     document.title = `${p.username} from ${p.county} | County Battle`;
     const mine = state.me?.profile?.username === p.username;
-    render(el, html`<div class="wrap page stack-l"><div class="row between"><div class="who">${figure(p.avatar, 150)}<div><h1 style="overflow-wrap:anywhere">${p.username}</h1><p class="row" style="margin-top:8px"><a class="text-link" href="/county/${p.countySlug}">${p.county}</a> ${verified(p.verified)} ${p.online ? html`<span class="tag good">Online now</span>` : ''}</p>
+    friend = !mine && state.me?.profile ? (await api(`friends/${encodeURIComponent(p.username)}`).catch(() => ({}))).friend ?? false : false;
+    render(el, html`<div class="wrap page stack-l"><div class="banner ${bannerOf(p.banner)}"></div><div class="row between under-banner"><div class="who">${figure(p.avatar, 150)}<div><h1 style="overflow-wrap:anywhere">${p.username}</h1><p class="row" style="margin-top:8px"><a class="text-link" href="/county/${p.countySlug}">${p.county}</a> ${verified(p.verified)} ${p.online ? html`<span class="tag good">Online now</span>` : ''}</p>
         ${followRow(p)}</div>${roleBadge(p.role, 132)}</div>
-      <div class="row">${mine ? html`<a class="btn" href="/me">Edit my profile</a>` : html`<button class="btn primary" data-act="challenge">Challenge player</button>`}<button class="btn" data-act="share">Share profile</button></div></div>
+      <div class="row">${mine ? html`<a class="btn" href="/me">Edit my profile</a>` : html`${followButton(p)}<button class="btn ${p.social.length ? '' : 'primary'}" data-act="challenge">Challenge</button><button class="btn" data-act="friend" aria-pressed="${friend}">${friendText()}</button>`}<button class="btn" data-act="share">Share</button></div></div>
       ${p.showcase.length ? html`<section class="hem"><div class="inner">${shelf(p.showcase, 116)}</div></section>` : ''}
       ${tiles(p.stats, overall(p))}
       <section class="patch stack"><h2>Trophies</h2>${cabinet(p.earned)}</section>
@@ -32,6 +35,14 @@ export default {
     labelCells($('#history'));
   },
   actions: {
+    followOn: () => followDialog(p),
+    async friend(b) {
+      if (!(await signedIn())) return;
+      await api(`friends/${encodeURIComponent(p.username)}`, { method: friend ? 'DELETE' : 'PUT' });
+      friend = !friend;
+      b.textContent = friendText(); b.setAttribute('aria-pressed', friend);
+      toast(friend ? `${p.username} is in your friends. See their stats in your dashboard.` : `${p.username} is no longer in your friends.`);
+    },
     share: () => (navigator.share ? navigator.share({ title: `${p.username} on County Battle`, url: `${cfg.url}/u/${p.username}` }).catch(() => {}) : copy(`${cfg.url}/u/${p.username}`)),
     async challenge() {
       if (!(await signedIn())) return;

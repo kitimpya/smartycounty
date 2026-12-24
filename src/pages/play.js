@@ -7,11 +7,13 @@ import { music, play } from '../lib/sound.js';
 import { celebrate } from '../lib/award.js';
 import { ensurePlayer } from '../lib/guest.js';
 import { art, avatar, figure, itemName } from '../lib/art.js';
+import { profileCard } from '../lib/banner.js';
+import { randomCharacter } from '../../shared/wardrobe.js';
 import { KEYS, sudokuGrid } from '../lib/question.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 import '../styles/play.css';
 
-let el, off, timers = [], match = null, result = null, want = null, phase = '', question = null, marks = [];
+let widened = false, el, off, timers = [], match = null, result = null, want = null, phase = '', question = null, marks = [];
 const later = (fn, ms) => timers.push(setTimeout(fn, Math.max(0, ms)));
 const every = (fn, ms) => timers.push(setInterval(fn, ms));
 const clear = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; };
@@ -22,13 +24,18 @@ const enter = (name) => { clear(); phase = name; music(name === 'result' || name
 /* ---- Finding a stranger ---- */
 function searching() {
   enter('searching');
+  widened = false;
   const since = Date.now();
-  render(el, html`<div class="narrow stage center"><div class="finding"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="13 10" stroke-linecap="round"/></svg><b id="wait">0:00</b></div>
+  render(el, html`<div class="narrow stage center"><div class="versus finding-pair"><div class="patch">${figure(state.me?.profile?.avatar, 150)}<strong>${state.me?.profile?.username ?? 'You'}</strong><span class="muted">${state.me?.profile?.county ?? ''}</span></div><em>vs</em><div class="patch"><span id="who-next"><img class="art figure mystery" src="/avatar/${randomCharacter()}.webp" alt="" width="150" height="225"></span><strong>Who will it be?</strong><span class="muted num" id="wait">0:00</span></div></div>
     <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. You will meet a real player from another county.</p>
     <p class="muted" id="hint"></p>
     <div class="stack"><button class="btn wide" data-act="friend">Play with a friend instead</button><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
   every(() => { const s = Math.floor((Date.now() - since) / 1000); $('#wait').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 1000);
-  later(() => { $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. Nobody has picked this category and level yet.` : 'Nobody else is online right now. Keep waiting, or send a friend a link and play them.'; }, 12000);
+  // Shadows of a few characters take turns. Each one shows only once its picture has arrived.
+  const shadows = Array.from({ length: 4 }, () => randomCharacter());
+  let at = 0;
+  every(async () => { const next = new Image(); next.src = `/avatar/${shadows[at++ % 4]}.webp`; try { await next.decode(); } catch { return; } const now = $('#who-next img'); if (now) now.src = next.src; }, 900);
+  later(() => { if (!widened) $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. We are looking for one who is free.` : 'Nobody else is online right now. Keep waiting, or send a friend a link and play them.'; }, 14000);
 }
 
 /* ---- Matched and countdown ---- */
@@ -124,14 +131,14 @@ function finished() {
     <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
     <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted">${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted">${o.county}</span></div></div></div>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
-    ${state.me?.anonymous ? html`<div class="patch row between"><p style="flex:1 1 260px"><b>Playing as a guest.</b> <span class="muted">Register to keep your points and trophies for good.</span></p><a class="btn" href="/join">Register</a></div>` : ''}
+    ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
       <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
       <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>Request Rematch</button><button class="btn" data-act="switch">Change Category</button>
       <button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
       <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>
-      <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="reportPlayer">Report Player</button></div></div>
+      <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button></div></div>
     <div id="review"></div></div>`);
   scrollTo(0, 0);
   play({ win: 'win', loss: 'lose', draw: 'draw' }[r.outcome]);
@@ -179,6 +186,7 @@ function onMessage(m) {
       if (!['question', 'reveal', 'countdown'].includes(phase)) { enter('matched'); play('match'); versus(html`<p class="lead">${m.mode === 'ranked' ? 'Opponent found' : 'You are both here'}</p>`); }
       send({ t: 'im_ready' });
       return;
+    case 'widened': widened = true; if (phase === 'searching') $('#hint').textContent = 'Nobody else picked this quiz, so we are now looking in every category.'; return;
     case 'countdown': return countdown(m.startAt);
     case 'question': return ask(m);
     case 'locked': return m.index === question?.index ? locked(m.choice) : undefined;
@@ -261,6 +269,8 @@ export default {
       b.disabled = true;
       toast('Thank you. We will check that question.');
     },
+async follow(b) { const them = await api(`player/${encodeURIComponent(b.dataset.name)}`, { auth: false }); if (!them.social.length) return toast(`${them.username} has not added any social media yet.`); return (await import('../lib/follow.js')).followDialog(them); },
+    async addFriend(b) { await api(`friends/${encodeURIComponent(b.dataset.name)}`, { method: 'PUT' }); b.disabled = true; b.textContent = 'Friend added'; toast(`${b.dataset.name} is in your friends. See their stats in your dashboard.`); },
     async reportPlayer() {
       const o = result.players[1 - result.you];
       const r = await reportBox(`Report ${o.username}`, REPORT_PLAYER_REASONS);

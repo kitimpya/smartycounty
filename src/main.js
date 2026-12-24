@@ -127,7 +127,7 @@ document.addEventListener('me', () => {
   const p = state.me?.profile, who = $('#who');
   who.href = p ? '/me' : '/join';
   render($('#dock-me'), html`${p ? avatar(p.avatar, 26) : html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500a7.500 7.500 0 0 1 15 0"/></svg>`}Me`);
-  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Register</span>`);
+  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Log in</span>`);
 });
 listen((m) => {
   if (m.t === 'matched' && location.pathname !== '/play') go('/play');

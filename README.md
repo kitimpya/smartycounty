@@ -8,8 +8,8 @@ One Node.js server does everything: it serves the website, runs the matches over
 
 You need the Supabase project and somewhere that runs Docker or Node 22 continuously (HCode, Render, Railway, Fly.io or a VPS). Vercel and Cloudflare Pages alone will not work, because matches need a server that stays running.
 
-1. **Turn on guest sign-in.** Supabase > Authentication > Sign In / Providers > *Allow anonymous sign-ins*. Nobody can create a profile until this is on.
-2. **Raise the sign-up limit.** Supabase > Authentication > Rate Limits > *Anonymous sign-ins*. The default is low per IP address, and many Kenyan phones share one address.
+1. **Paste the email template.** Supabase > Authentication > Email Templates: put `supabase/email-templates/link.html` into *Confirm signup* and *Magic Link*, so the login code shows in the email. Guests need no setting.
+2. **Raise the email limit.** Supabase > Authentication > Rate Limits > *Emails*. The default is very low until your own SMTP is connected.
 3. **Set your address.** Supabase > Authentication > URL Configuration. Put your website address in *Site URL* and add `https://your-domain/me` to *Redirect URLs*. Email sign-in links need this.
 4. **Send sign-in emails through Resend.** Supabase > Authentication > Emails > SMTP Settings. Host `smtp.resend.com`, port `465`, username `resend`, password a Resend API key, sender `hello@countybattle.co.ke`. Supabase's own sender only allows a few emails an hour. Paste `supabase/email-templates/link.html` into the *Magic Link*, *Confirm signup* and *Change Email Address* templates.
 5. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
@@ -68,6 +68,10 @@ Download cards use the two backgrounds, green and black, in `public/cards`. Thei
 ## Search engines and AI assistants
 
 `server/http/seo.js` writes `/sitemap.xml`, `/robots.txt`, `/llms.txt` and the structured data on every public page. The words of the rules, privacy and terms pages are in `shared/info.js`. Change `UPDATED` there when they change.
+
+## Guests and login
+
+Guests need no Supabase setting. Their browser makes a random key, and only its SHA-256 is stored, in `private.guest_keys`. Logging in uses one email code from Supabase Auth, and `/api/me/claim` hands the guest's profile to that email. For the code to show in the email, paste `supabase/email-templates/link.html` into the Confirm signup and Magic Link templates.
 
 ## Brand page
 

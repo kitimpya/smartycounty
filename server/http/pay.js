@@ -50,7 +50,7 @@ async function settle(reference) {
 }
 
 const buyer = async (ctx) => {
-  const p = (ctx.user && await profileFor(ctx.user.userId)) || fail(401, 'Create an account first.');
+  const p = (ctx.user && await profileFor(ctx.user)) || fail(401, 'Create an account first.');
   if (p.status !== 'active') fail(403, 'Your account is suspended.');
   return p;
 };

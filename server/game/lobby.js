@@ -6,13 +6,16 @@ import { Match, byPlayer } from './match.js';
 import { categoryById, DIFFICULTIES, REACTIONS } from '../../shared/game.js';
 import { randomBytes } from 'node:crypto';
 
-export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt, avoid }
+export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt, open }
+// After this long with nobody in the same quiz, a player is matched with anyone waiting, in any quiz.
+const WIDEN_MS = Number(process.env.WIDEN_MS || 10000);
 const rooms = new Map();        // challenge code -> profile id waiting inside
 
 const NAIROBI_DAY = "date_trunc('day', now() at time zone 'Africa/Nairobi') at time zone 'Africa/Nairobi'";
 const problem = (p, code, message) => send(p, { t: 'error', code, message });
 
 export function leaveQueue(id) {
+  clearTimeout(queue.get(id)?.timer);
   if (!queue.delete(id)) return;
   db.query('delete from matchmaking_queue where profile_id = $1', [id]).catch(() => {});
 }
@@ -53,12 +56,19 @@ async function join(p, msg) {
   if (players.get(p.profile.id) !== p) return; // left while we were checking
 
   leaveRooms(p.profile.id);
+  clearTimeout(queue.get(p.profile.id)?.timer);
   queue.delete(p.profile.id);
   const entry = { player: p, categoryId: category, difficulty, joinedAt: Date.now() };
   queue.set(p.profile.id, entry);
   send(p, { t: 'searching', category, difficulty });
   await seek(entry);
   if (queue.get(p.profile.id) === entry) {
+    entry.timer = setTimeout(() => {
+      if (queue.get(p.profile.id) !== entry) return;
+      entry.open = true;
+      send(p, { t: 'widened' });
+      seek(entry).catch((e) => console.error('widening the search failed:', e));
+    }, WIDEN_MS).unref();
     db.query(`insert into matchmaking_queue (profile_id, county_id, category_id, difficulty) values ($1,$2,$3,$4)
       on conflict (profile_id) do update set category_id = $3, difficulty = $4, county_id = $2, joined_at = now()`,
     [p.profile.id, p.profile.county_id, category, difficulty])
@@ -67,14 +77,16 @@ async function join(p, msg) {
   }
 }
 
-const suits = (a, b) => a !== b && a.categoryId === b.categoryId && a.difficulty === b.difficulty
+const sameQuiz = (a, b) => a.categoryId === b.categoryId && a.difficulty === b.difficulty;
+const suits = (a, b) => a !== b && (a.open || b.open || sameQuiz(a, b))
   && a.player.profile.county_id !== b.player.profile.county_id;
 
 async function seek(entry) {
   const id = entry.player.profile.id;
   const cfg = await gameConfig();
   // Longest wait first. Map keeps the order in which players joined.
-  for (const other of [...queue.values()]) {
+  // The same quiz comes before any other.
+  for (const other of [...queue.values()].sort((a, b) => sameQuiz(entry, b) - sameQuiz(entry, a))) {
     if (!suits(entry, other)) continue;
     const { n } = await one(
       `select count(*)::int as n from match_players a join match_players b on b.match_id = a.match_id and b.profile_id = $2
@@ -86,8 +98,11 @@ async function seek(entry) {
     if (queue.get(other.player.profile.id) !== other) continue;
     leaveQueue(id);
     leaveQueue(other.player.profile.id);
-    const again = (ids) => ids.forEach((x) => { const p = players.get(x); if (p) join(p, { category: entry.categoryId, difficulty: entry.difficulty }).catch(() => {}); });
-    new Match({ players: [other.player, entry.player], categoryId: entry.categoryId, difficulty: entry.difficulty, mode: 'ranked', onUnready: again }).prepare();
+    // The quiz belongs to whoever has not agreed to play any quiz yet, or to the one who waited longest.
+    const quiz = sameQuiz(entry, other) || !other.open ? other : !entry.open ? entry : other;
+    const wanted = new Map([entry, other].map((e) => [e.player.profile.id, { category: e.categoryId, difficulty: e.difficulty }]));
+    const again = (ids) => ids.forEach((x) => { const p = players.get(x); if (p) join(p, wanted.get(x)).catch(() => {}); });
+    new Match({ players: [other.player, entry.player], categoryId: quiz.categoryId, difficulty: quiz.difficulty, mode: 'ranked', onUnready: again }).prepare();
     return;
   }
 }

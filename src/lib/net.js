@@ -1,4 +1,5 @@
-// Sessions and requests. Supabase Auth is called directly, which avoids shipping its whole library to phones.
+// Sessions and requests. Guests use a random key kept in this browser. Accounts use Supabase Auth, called directly,
+// which avoids shipping its whole library to phones.
 import { store } from './dom.js';
 
 export const cfg = JSON.parse(document.getElementById('cfg')?.textContent || '{}');
@@ -6,7 +7,7 @@ let session = store.get('session');
 let renewing = null;
 
 const keep = (s) => { session = s && { access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000 }; store.set('session', session); };
-export const hasSession = () => !!session;
+export const hasSession = () => !!session || !!store.get('guest');
 export const signOut = () => { keep(null); };
 
 async function authCall(path, body, method = 'POST', token) {
@@ -18,24 +19,25 @@ async function authCall(path, body, method = 'POST', token) {
   if (r.ok) return data;
   const code = data.error_code || data.code;
   const err = new Error({
-    anonymous_provider_disabled: 'Sign-up is not switched on yet. Please try again later.',
     over_request_rate_limit: 'Too many people are joining from your network. Try again in a few minutes.',
     over_email_send_rate_limit: 'Too many emails sent. Wait a few minutes, then try again.',
     email_exists: 'That email already belongs to another player.',
-    otp_disabled: 'No player has linked that email.', user_not_found: 'No player has linked that email.', signup_disabled: 'No player has linked that email.',
+    otp_disabled: 'New accounts are closed right now. You can still play as a guest.', signup_disabled: 'New accounts are closed right now. You can still play as a guest.', otp_expired: 'That code is wrong or too old. Check it, or ask for a new one.',
     email_address_invalid: 'That email address does not look right.', validation_failed: 'That email address does not look right.',
   }[code] || 'That did not work. Try again.');
   err.status = r.status;
   throw err;
 }
 
+// A guest needs no sign-up: 256 random bits that only this browser knows.
 export async function startSession() {
   if (await token()) return;
-  keep(await authCall('signup', { data: {} }));
+  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+  store.set('guest', `g.${key}`);
 }
 
 export async function token() {
-  if (!session) return null;
+  if (!session) return store.get('guest');
   if (Date.now() < session.until) return session.access;
   // Two tabs may renew together. Whichever saved last has the working session.
   renewing ??= (async () => {
@@ -50,12 +52,13 @@ export async function token() {
     }
   })().finally(() => { renewing = null; });
   await renewing;
-  return session?.access ?? null;
+  return session?.access ?? store.get('guest');
 }
 
 const back = () => encodeURIComponent(location.origin + '/me');
-export const linkEmail = async (email) => authCall(`user?redirect_to=${back()}`, { email }, 'PUT', await token());
-export const emailSignIn = (email) => authCall(`otp?redirect_to=${back()}`, { email, create_user: false });
+// One step for new and returning players: Supabase emails a code, with a link that does the same.
+export const sendCode = (email) => authCall(`otp?redirect_to=${back()}`, { email, create_user: true });
+export const useCode = async (email, code) => keep(await authCall('verify', { type: 'email', email, token: code }));
 
 // Links in Supabase emails come back with the session after the # sign.
 export function takeSessionFromUrl() {

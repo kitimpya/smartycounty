@@ -98,7 +98,7 @@ const categoryLeaders = () => cached('leaders', async () => {
 });
 
 export async function publicProfile(username) {
-  const p = await one("select id, username, county_id, avatar, role_badge, showcase, website, website_paid_at, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
+  const p = await one("select id, username, county_id, avatar, banner, role_badge, showcase, website, website_paid_at, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
   if (!p) return null;
   const [stats, cats, streaks, badges, social] = await Promise.all([
     statsFor(p.id, p.county_id),
@@ -111,7 +111,7 @@ export async function publicProfile(username) {
   const points = { overall: stats.points, ...Object.fromEntries(cats.map((c) => [c.id, c.points])) };
   const have = earned(points, badges.map((b) => b.id));
   return {
-    username: p.username, avatar: p.avatar, role: p.role_badge, earned: have,
+    username: p.username, avatar: p.avatar, banner: p.banner, role: p.role_badge, earned: have,
     showcase: p.showcase.filter((x) => have.includes(x)), // a voided match can take a trophy away again
     county: county.name, countySlug: county.slug, since: p.created_at, indexable: p.allow_indexing,
     verified: social.some((s) => s.is_verified),

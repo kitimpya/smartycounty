@@ -40,6 +40,7 @@ export async function startAuth(db, port) {
   const base = `http://localhost:${port}`;
   const sign = (id, extra = {}) => new SignJWT({ is_anonymous: true, role: 'authenticated', ...extra }).setProtectedHeader({ alg: 'ES256', kid: 'test' }).setSubject(id).setIssuer(`${base}/auth/v1`).setAudience('authenticated').setIssuedAt().setExpirationTime('1h').sign(privateKey);
   const newUser = async () => { const id = randomUUID(); await db.query('insert into auth.users (id) values ($1)', [id]); return id; };
+  const people = new Map(); // email -> user id
   const server = createServer(async (req, res) => {
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('access-control-allow-headers', '*');
@@ -47,8 +48,15 @@ export async function startAuth(db, port) {
     if (req.method === 'OPTIONS') return res.end();
     res.setHeader('content-type', 'application/json');
     if (req.url.endsWith('/jwks.json')) return res.end(JSON.stringify({ keys: [jwk] }));
-    if (req.url.startsWith('/auth/v1/signup')) { const id = await newUser(); return res.end(JSON.stringify({ access_token: await sign(id), refresh_token: 'r-' + id, expires_in: 3600 })); }
-    if (req.url.startsWith('/auth/v1/user') && req.method === 'PUT') return res.end('{}'); // an email link would be sent here
+    if (req.url.startsWith('/auth/v1/otp')) return res.end('{}'); // an email with a code would be sent here
+    if (req.url.startsWith('/auth/v1/verify')) {
+      let raw = ''; for await (const c of req) raw += c;
+      const { email, token } = JSON.parse(raw);
+      if (token !== '123456') { res.statusCode = 403; return res.end('{"error_code":"otp_expired"}'); }
+      if (!people.has(email)) people.set(email, await newUser());
+      const id = people.get(email);
+      return res.end(JSON.stringify({ access_token: await sign(id, { is_anonymous: false, email }), refresh_token: 'r-' + id, expires_in: 3600 }));
+    }
     res.statusCode = 404;
     return res.end('{}');
   });

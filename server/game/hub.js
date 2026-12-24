@@ -87,7 +87,7 @@ function connected(ws, req, ip) {
 
 async function authenticate(ws, token) {
   const user = await verifyToken(token);
-  const profile = user && await profileFor(user.userId);
+  const profile = user && await profileFor(user);
   if (!profile) return send(ws, { t: 'error', code: 'auth', message: 'Create a profile to play.' });
   if (ws.readyState !== 1) return;
   const old = players.get(profile.id);
