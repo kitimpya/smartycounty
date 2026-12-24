@@ -4,3 +4,6 @@ export const sudokuGrid = ({ size, boxRows, boxCols, grid, cell }) => html`<div 
   const c = i % size, r = Math.floor(i / size);
   return html`<span class="${i === cell ? 'ask' : ''} ${(c + 1) % boxCols === 0 && c < size - 1 ? 'br' : ''} ${(r + 1) % boxRows === 0 && r < size - 1 ? 'bb' : ''}">${i === cell ? '?' : v || ''}</span>`;
 })}</div>`;
+
+// Whatever goes between the question and its answers.
+export const extra = (q) => (q.type === 'sudoku' ? sudokuGrid(q.payload) : q.payload?.image ? html`<img class="q-pic ${q.payload.kind}" src="${q.payload.image}" alt="${q.payload.kind === 'flag' ? 'A national flag' : 'The outline of a country'}" width="480" height="360">` : '');

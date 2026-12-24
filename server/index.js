@@ -38,7 +38,7 @@ function stream(req, res, path, headers) {
   if (req.method === 'HEAD') return res.end();
   return pipeline(createReadStream(path), res).catch(() => res.destroy());
 }
-const KEEP = [[/^\/(assets|fonts)\//, 'public, max-age=31536000, immutable'], [/^\/sw\.js$/, 'no-cache'], [/^\/(art|wear|audio|cards|flags)\//, 'public, max-age=2592000']];
+const KEEP = [[/^\/(assets|fonts)\//, 'public, max-age=31536000, immutable'], [/^\/sw\.js$/, 'no-cache'], [/^\/(art|wear|audio|cards|flags|world)\//, 'public, max-age=2592000']];
 function serveFile(req, res, path, f) {
   const accept = req.headers['accept-encoding'] ?? '', way = f.br && /\bbr\b/.test(accept) ? 'br' : f.gz && /\bgzip\b/.test(accept) ? 'gz' : null;
   return stream(req, res, way ? `${f.path}.${way}` : f.path, { 'content-type': f.type, 'content-length': way ? f[way] : f.size, 'cache-control': KEEP.find(([re]) => re.test(path))?.[1] ?? 'public, max-age=86400', ...(f.br && { vary: 'accept-encoding' }), ...(way && { 'content-encoding': way === 'br' ? 'br' : 'gzip' }) });

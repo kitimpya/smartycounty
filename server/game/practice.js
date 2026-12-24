@@ -56,6 +56,12 @@ export class Practice extends Match {
     this.sendResult(a);
     this.timer = setTimeout(() => this.end(), 60000);
   }
+  running() { return ['matched', 'countdown', 'question', 'reveal'].includes(this.state) && !this.seats[0].away; }
+  stop() {
+    clearTimeout(this.timer); clearTimeout(this.think);
+    this.state = 'done';
+    this.release();
+  }
   async cancel(reason) {
     if (this.state === 'done') return;
     clearTimeout(this.timer); clearTimeout(this.think);

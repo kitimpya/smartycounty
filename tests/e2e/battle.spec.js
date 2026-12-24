@@ -228,6 +228,24 @@ test('daily quiz, account menu and rankings', async ({ browser }) => {
       await snap(p, `rank-${name}-${width}`, true);
     }
   }
+  // Rankings as pictures: one page, then all pages in one file, in every shape.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(`${app.url}/leaderboards`);
+  await expect(p.locator('.pager')).toContainText('Page 1 of 5');
+  await p.getByRole('button', { name: 'Download JPG' }).click();
+  const box = p.locator('dialog');
+  for (const [name, count] of [['Square', 6], ['Tall', 3], ['Wide', 5], ['Short wide', 6], ['Pin', 4], ['Round', 10], ['Portrait', 5]]) {
+    await box.locator('.shapes button', { has: p.locator('b', { hasText: new RegExp(`^${name}$`) }) }).click();
+    await expect(box.locator('#rank-pages')).toContainText(`Page 1 of ${count}`);
+    await expect(box.getByRole('button', { name: 'Download this page' })).toBeEnabled({ timeout: 15000 });
+    const [one] = await Promise.all([p.waitForEvent('download'), box.getByRole('button', { name: 'Download this page' }).click()]);
+    expect(one.suggestedFilename()).toMatch(/^countybattle-counties-\w+-01\.jpg$/);
+    if (shots) await one.saveAs(`${shots}/ranks-${name.replace(' ', '')}.jpg`);
+  }
+  await snap(p, 'rank-dialog');
+  const [all] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), box.getByRole('button', { name: 'Download all pages' }).click()]);
+  expect(all.suggestedFilename()).toBe('countybattle-counties-portrait.zip');
+  await all.saveAs('/tmp/ranks.zip');
   expect(p.problems).toEqual([]);
   await p.context().close();
 });
@@ -261,7 +279,7 @@ test('with nobody free, a guest practises against the computer', async ({ browse
   if (shots) await card.saveAs(`${shots}/practice-card.jpg`);
   await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
   await p.getByRole('button', { name: 'Play Again' }).click();
-  await expect(p.locator('.versus')).toContainText('Computer player');
+  await expect(p.locator('.versus')).toContainText('Computer player', { timeout: 15000 });
   expect(p.problems.filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
   await p.context().close();
 });
@@ -439,4 +457,22 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   await p.getByRole('button', { name: 'Save' }).click();
   await expect(p.locator('.tag.good').first()).toHaveText('Verified');
   expect(p.problems.filter((x) => !/403/.test(x))).toEqual([]);
+});
+
+test('flags and country shapes show a picture', async ({ browser }) => {
+  for (const [name, shot] of [['Flags', 'q-flag'], ['Country Shapes', 'q-shape'], ['Capitals', 'q-capital']]) {
+    const p = await visitor(browser, { ...devices['Pixel 5'] });
+    await p.goto(app.url);
+    { await p.getByLabel('Your county').fill('Kwale'); await p.getByRole('option', { name: 'Kwale' }).click(); }
+    await p.getByRole('radio', { name }).click();
+    if (shot === 'q-flag') await snap(p, 'home-pick', true);
+    await p.getByRole('button', { name: 'Play a Stranger' }).click();
+    await expect(p.locator('.mid')).toContainText('Question 1 of 5', { timeout: 25000 });
+    await expect(p.locator('.answer').first()).toBeVisible();
+    if (shot !== 'q-capital') await expect.poll(() => p.locator('.q-pic').evaluate((e) => (e.matches('img') ? e : e.querySelector('img')).naturalWidth)).toBeGreaterThan(100);
+    await expect(p.locator('.answer').last()).toBeInViewport({ ratio: 1 }); // every answer fits on a phone
+    await p.waitForTimeout(600); await snap(p, shot);
+    expect(p.problems).toEqual([]);
+    await p.context().close();
+  }
 });

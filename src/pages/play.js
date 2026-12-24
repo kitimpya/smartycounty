@@ -9,7 +9,7 @@ import { ensurePlayer } from '../lib/guest.js';
 import { art, avatar, figure, flag, itemName } from '../lib/art.js';
 import { profileCard } from '../lib/banner.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
-import { KEYS, sudokuGrid } from '../lib/question.js';
+import { KEYS, extra } from '../lib/question.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 import '../styles/play.css';
 
@@ -64,7 +64,7 @@ function ask(q) {
   render(el, html`<div class="battle stage"><div class="sides">${side(me(), 0)}
       <div class="mid"><span>${categoryById(match.category).name}</span><span class="secs" id="secs" role="timer"></span><span>Question ${q.index + 1} of ${q.total}</span><div class="pips" id="pips">${pips()}</div></div>${side(them(), 1)}</div>
     <div class="timer"><i id="time-line"></i></div>
-    <h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}
+    <h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${extra(q)}
     <div class="answers" id="answers">${q.options.map((o, i) => html`<button type="button" class="answer" data-act="answer" data-i="${i}"><span class="key">${KEYS[i]}</span><span>${o}</span></button>`)}</div>
     <div class="after" id="after" aria-live="polite"></div>
     <div class="react" aria-label="Quick messages">${REACTIONS.slice(0, 7).map((r, i) => html`<button type="button" data-act="react" data-i="${i}">${r}</button>`)}</div>
@@ -205,6 +205,7 @@ function onMessage(m) {
       if (!want && m.mode === 'ranked') want = { category: m.category, difficulty: m.difficulty };
       loadMe(true).catch(() => {});
       return finished();
+    case 'real_found': match = null; question = null; want ??= { category: prefs.category, difficulty: prefs.difficulty }; toast(`${m.from} is here to play. Moving you to a real match.`); return searching();
     case 'cancelled':
       if (/not ready/.test(m.reason) && want) { match = null; toast(`${m.reason} Looking for someone else.`); return searching(); }
       return stopped('The match was called off', `${m.reason} No points were counted.`);
@@ -253,7 +254,7 @@ export default {
     answer(b) { const i = Number(b.dataset.i); if (phase !== 'question' || question.mine !== null) return; if (send({ t: 'answer', index: question.index, choice: i })) locked(i); else toast('You are offline. Reconnecting.'); },
     react(b) { send({ t: 'react', i: Number(b.dataset.i) }); status(0, b.textContent); },
     async quit() { if (await confirmBox('Leave this match?', 'Your opponent wins. You keep the points for the questions you have finished, but your streak ends.', 'Leave match', true)) send({ t: 'quit' }); },
-    rematch: () => send({ t: 'rematch' }),
+    rematch: () => (result?.mode === 'practice' ? search(want ?? prefs) : send({ t: 'rematch' })), // a real player may be free by now
     x: () => shareX(shareText(), resultUrl(result.slug)),
     wa: () => shareWhatsApp(shareText(), resultUrl(result.slug)),
     // Matches against the computer are not saved, so that card is made from the result on the screen.
@@ -264,7 +265,7 @@ export default {
     streakCard: () => cardDialog(makeCard('streak')),
     async review() {
       const rows = await api(`match/${result.matchId}/review`);
-      render($('#review'), html`<div class="patch"><h2>Your answers</h2><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.position + 1}. ${q.text}</h3>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}<p>Correct answer: <b class="up">${q.options[q.correct]}</b></p>${q.choice === q.correct ? '' : html`<p>You chose: <b class="down">${q.choice === null ? 'nothing' : q.options[q.choice]}</b></p>`}<p class="muted">${q.explanation}</p><div><button class="text-link small-text" data-act="reportQuestion" data-id="${q.id}">Report Question</button></div></li>`)}</ol></div>`);
+      render($('#review'), html`<div class="patch"><h2>Your answers</h2><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.position + 1}. ${q.text}</h3>${extra(q)}<p>Correct answer: <b class="up">${q.options[q.correct]}</b></p>${q.choice === q.correct ? '' : html`<p>You chose: <b class="down">${q.choice === null ? 'nothing' : q.options[q.choice]}</b></p>`}<p class="muted">${q.explanation}</p><div><button class="text-link small-text" data-act="reportQuestion" data-id="${q.id}">Report Question</button></div></li>`)}</ol></div>`);
       $('#review').scrollIntoView({ behavior: 'smooth' });
     },
     async reportQuestion(b) {

@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
     })());
     return;
   }
-  if (/^\/(assets|fonts|art|wear|cards|avatar)\//.test(url.pathname)) e.respondWith((async () => {
+  if (/^\/(assets|fonts|art|wear|cards|avatar|world)\//.test(url.pathname)) e.respondWith((async () => {
     const c = await caches.open(FILES), old = await c.match(url.pathname);
     if (old) return old;
     const r = await fetch(request);

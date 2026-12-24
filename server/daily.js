@@ -14,8 +14,8 @@ async function quiz(day) {
   if (ready.has(day)) return ready.get(day);
   let row = await one('select questions from private.daily_quizzes where day = $1', [day]);
   if (!row) {
-    const config = await gameConfig(), odd = Math.floor(Date.parse(day) / 86400000) % 2, set = [];
-    for (const [i, categoryId] of ['general', 'geography', odd ? 'science' : 'technology', 'football', 'math'].entries()) {
+    const config = await gameConfig(), n = Math.floor(Date.parse(day) / 86400000), odd = n % 2, set = [];
+    for (const [i, categoryId] of [['general', 'history'][odd], ['flags', 'capitals', 'shapes', 'geography'][n % 4], ['science', 'technology'][odd], ['football', 'sports', 'football'][n % 3], 'math'].entries()) {
       const list = await pickQuestions(db, { categoryId, difficulty: 'standard', profileIds: [], config });
       set.push({ ...list[Math.min(i, list.length - 1)], id: randomUUID(), category: categoryId }); // a little harder each time
     }

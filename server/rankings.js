@@ -98,8 +98,10 @@ export const hallOfFame = (scope = 'overall') => cached(`f:${scope}`, async () =
   const at = (m) => { const k = new Date(m).toISOString().slice(0, 7); if (!months.has(k)) months.set(k, { month: k, counties: [], players: [] }); return months.get(k); };
   counties.forEach((r) => at(r.month).counties.push({ rank: r.rank, name: r.name, slug: r.slug, points: r.points }));
   people.forEach((r) => at(r.month).players.push({ rank: r.rank, username: r.username, avatar: r.avatar, county: countyById(r.county_id).name, points: r.points }));
-  return [...months.values()].sort((a, b) => b.month.localeCompare(a.month));
-}, 300000);
+  const [ever, best] = await Promise.all([countyBoard(scope), playerBoard({ scope })]);
+  const all = { month: 'all', counties: ever.filter((c) => c.points > 0 && c.rank <= 3).slice(0, 3).map((c) => ({ rank: c.rank, name: c.name, slug: c.slug, points: c.points })), players: best.rows.filter((p) => p.points > 0).slice(0, 3).map((p) => ({ rank: p.rank, username: p.username, avatar: p.avatar, county: p.county, points: p.points })) };
+  return [...(all.counties.length ? [all] : []), ...[...months.values()].sort((a, b) => b.month.localeCompare(a.month))];
+}, 60000);
 
 export async function home() {
   const [counties, playersTop, leaders] = await Promise.all([countyBoard(), playerBoard({}), categoryLeaders()]);

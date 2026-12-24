@@ -54,19 +54,15 @@ export async function sitemap(group) {
   return Object.hasOwn(groups, group) ? `${head}<urlset ${ns}>\n${groups[group].map(([p, when]) => entry('url', p, when)).join('\n')}\n</urlset>\n` : null;
 }
 async function sitemapGroups() {
-  const [people, counties, categories] = await Promise.all([
-    many("select p.username, (select max(created_at) from scoring_events e where e.profile_id = p.id) as at from profiles p where status = 'active' and allow_indexing order by last_seen_at desc limit 5000"),
+  const [counties, categories] = await Promise.all([
     many('select county_id as id, max(created_at) as at from scoring_events group by 1'),
     many('select category_id as id, max(created_at) as at from scoring_events group by 1'),
   ]);
   // Dates come from the last match that changed the page. A page with no known date gets none, because Google stops trusting guessed ones.
   const at = (rows, key) => day(rows.find((r) => r.id === key)?.at), latest = day(counties.reduce((a, r) => (!a || r.at > a ? r.at : a), null));
-  const players = people.map((p) => [`/u/${p.username}`, day(p.at)]);
   return {
     pages: [['/', latest], ['/daily', latest], ['/how-to-play', UPDATED], ['/brand'], ['/donate'], ['/privacy', UPDATED], ['/terms', UPDATED]],
     leaderboards: [['/leaderboards', latest], ['/leaderboards/players', latest], ['/leaderboards/streaks', latest], ['/leaderboards/hall-of-fame', latest], ...CATEGORIES.map((c) => [`/category/${c.slug}`, at(categories, c.id)])],
-    counties: COUNTIES.map((c) => [`/county/${c.slug}`, at(counties, c.id)]),
-    ...(players.length && { players }), // Google reports an empty sitemap as an error
   };
 }
 
@@ -100,10 +96,6 @@ ${[item('Home', '/', 'choose a county, a category and a level, then play'), item
 ## Leaderboards by category
 
 ${CATEGORIES.map((c) => item(c.name, `/category/${c.slug}`, `the 47 counties ranked in ${c.name}`)).join('\n')}
-
-## Counties
-
-${COUNTIES.map((c) => item(`${c.name} County`, `/county/${c.slug}`, `rank, points and top players for ${c.name}`)).join('\n')}
 
 ## Optional
 

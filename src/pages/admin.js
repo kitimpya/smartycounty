@@ -6,7 +6,7 @@ import { CATEGORIES, categoryById } from '../../shared/game.js';
 import { countyById } from '../../shared/counties.js';
 import { avatar } from '../lib/art.js';
 import { DI, dashFrame, dashHead, markTab, stat, bars, wireBars, labelCells } from '../lib/dash.js';
-import { sudokuGrid } from '../lib/question.js';
+import { extra } from '../lib/question.js';
 import '../styles/play.css';
 
 const GROUPS = (c = {}) => [
@@ -59,7 +59,7 @@ const VIEWS = {
   async generated() {
     const rows = await api(`admin/questions/generated?${new URLSearchParams(f)}`);
     return html`<div class="filters"><select class="input" data-f="category" aria-label="Category">${opts(CATS, f.category ?? 'math')}</select><select class="input" data-f="difficulty" aria-label="Level">${opts([['standard', 'Standard'], ['advanced', 'Advanced']], f.difficulty)}</select><button class="btn" data-act="again">Make more</button></div>
-      <div class="patch"><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.text}</h3>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}<p>${q.options.map((o, i) => html`${i ? ', ' : ''}${i === q.correct ? html`<b class="up">${o}</b>` : o}`)}</p><p class="muted">${q.explanation} ${q.seconds} seconds.</p></li>`)}</ol></div>`;
+      <div class="patch"><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.text}</h3>${extra(q)}<p>${q.options.map((o, i) => html`${i ? ', ' : ''}${i === q.correct ? html`<b class="up">${o}</b>` : o}`)}</p><p class="muted">${q.explanation} ${q.seconds} seconds.</p></li>`)}</ol></div>`;
   },
   async reports() {
     const d = await api('admin/reports');

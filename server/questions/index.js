@@ -6,7 +6,7 @@ import { QUESTIONS_PER_MATCH } from '../../shared/game.js';
 
 export const GENERATORS = { general: WORDS, ...FACTS };
 // How many of the five come from the question bank. The rest are generated.
-const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3, football: 4 };
+const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3, football: 4, sports: 5, history: 5, flags: 0, shapes: 0, capitals: 0 };
 const HARD = { easy: 0, medium: 1, hard: 0, expert: 1 };
 const LEVELS = { standard: ['easy', 'medium'], advanced: ['hard', 'expert'] };
 
@@ -33,7 +33,8 @@ export async function pickQuestions(db, { categoryId, difficulty, profileIds, co
     explanation: q.explanation, seconds: q.time_limit_seconds,
   }) }));
   const used = new Set(set.map((q) => q.fingerprint));
-  const makers = shuffle(GENERATORS[categoryId][difficulty]);
+  const makers = shuffle(GENERATORS[categoryId]?.[difficulty] ?? []);
+  if (!makers.length && set.length < QUESTIONS_PER_MATCH) throw new Error(`not enough ${difficulty} questions in ${categoryId}`);
   for (let i = 0; set.length < QUESTIONS_PER_MATCH; i++) {
     const q = makers[i % makers.length]();
     if (used.has(q.fingerprint)) continue;

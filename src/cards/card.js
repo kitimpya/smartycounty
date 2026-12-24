@@ -26,17 +26,17 @@ async function fetchPicture(src, tries = 2) {
     return i;
   } catch (e) { if (tries > 1) return fetchPicture(src, tries - 1); throw e.name === 'EncodingError' ? new Error('A picture for the card did not load. Try again.') : e; } finally { clearTimeout(timer); }
 }
-function picture(src) {
+export function picture(src) {
   if (!pictures.has(src)) pictures.set(src, fetchPicture(src).catch((e) => { pictures.delete(src); throw e; }));
   return pictures.get(src);
 }
 let fonts;
-const loadFonts = () => (fonts ??= (async () => {
+export const loadFonts = () => (fonts ??= (async () => {
   const f = new FontFace('Barlow Card', "url('/fonts/barlow-black-italic-v1.woff2')", { weight: '900', style: 'italic' });
   document.fonts.add(await f.load());
   await Promise.all(['500 40px Inter', '800 40px Inter'].map((x) => document.fonts.load(x)));
 })().catch((e) => { fonts = null; throw e; }));
-const FACE = { big: 'italic 900 PXpx "Barlow Card"', bold: '800 PXpx Inter', plain: '600 PXpx Inter' };
+export const FACE = { big: 'italic 900 PXpx "Barlow Card"', bold: '800 PXpx Inter', plain: '600 PXpx Inter' };
 
 export async function paintCard(card, size, style = 'green') {
   const [W, H] = SIZES[size], S = STYLES[style], at = S[size], d = card.data, f = facts(card), duel = card.kind === 'match';
@@ -121,7 +121,8 @@ export async function paintCard(card, size, style = 'green') {
   return canvas;
 }
 // canvas.toBlob waits for the browser to be idle, which can take seconds, so the picture is converted directly.
-export async function drawCard(card, size, style) {
-  const [, data] = (await paintCard(card, size, style)).toDataURL('image/jpeg', 0.92).split(',');
+export function toJpg(canvas) {
+  const [, data] = canvas.toDataURL('image/jpeg', 0.92).split(',');
   return new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
 }
+export const drawCard = async (card, size, style) => toJpg(await paintCard(card, size, style));

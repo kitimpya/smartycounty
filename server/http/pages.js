@@ -40,7 +40,7 @@ const plain = (title, description, noindex) => ({ title: `${title} | County Batt
 
 const countyTable = (rows) => table(['Rank', 'County', 'Points', 'Matches'], rows.map((r) => [r.rank, link(`/county/${r.slug}`, r.name), n(r.points), n(r.matches)]));
 
-const BOARDS = ['Leaderboards', '/leaderboards'];
+const BOARDS = ['Rankings', '/leaderboards'];
 const listOf = (rows) => rows.map((r) => [r.name, `/county/${r.slug}`]);
 const byCategory = () => `<p>By category: ${CATEGORIES.map((c) => link(`/category/${c.slug}`, c.name)).join(', ')}</p>`;
 const words = ({ title, body }, path, dated = true) => ({ h1: title, body: String(body), prose: true, trail: [[title, path]], ...(dated && { updated: text.UPDATED }) });
@@ -73,8 +73,8 @@ const PAGES = [
     return { ...plain('Winning streaks', 'The longest and current winning streaks on County Battle, by player and county.'), h1: 'Winning streaks', type: 'CollectionPage', trail: [BOARDS, ['Winning streaks', '/leaderboards/streaks']],
       body: `<p>Ranked wins in a row. A loss or a draw ends a streak.</p>${rows.length ? table(['Rank', 'Player', 'County', 'Current streak', 'Best streak'], rows.map((r) => [r.rank, link(`/u/${r.username}`, r.username), esc(r.county), n(r.streak), n(r.best)])) : ''}` };
   }],
-  [/^\/leaderboards\/hall-of-fame$/, async () => ({ ...plain('Hall of Fame', 'The best three counties and players of every month on County Battle.'), h1: 'Hall of Fame', type: 'CollectionPage', trail: [BOARDS, ['Hall of Fame', '/leaderboards/hall-of-fame']], body: '<p>The best three counties and players of every month.</p>' })],
-  [/^\/daily$/, async () => ({ ...plain('Daily quiz', 'Five new questions every day, the same for everyone in Kenya. One try, about a minute. How does your county do today?'), h1: 'Daily quiz', body: '<p>Five questions, the same for everyone in Kenya today. You get one try. A new quiz opens every day at midnight.</p>' })],
+  [/^\/leaderboards\/hall-of-fame$/, async () => ({ ...plain('Hall of Fame', 'The best three counties and players on County Battle, of all time and of every month.'), h1: 'Hall of Fame', type: 'CollectionPage', trail: [BOARDS, ['Hall of Fame', '/leaderboards/hall-of-fame']], body: '<p>The best three counties and players of every month.</p>' })],
+  [/^\/daily$/, async () => ({ ...plain('Daily quiz', 'Five new questions every day, the same for everyone in Kenya. One try, about a minute. How does your county do today?'), h1: 'Daily quiz', trail: [['Daily quiz', '/daily']], body: '<p>Five questions, the same for everyone in Kenya today. You get one try. A new quiz opens every day at midnight.</p>' })],
   [/^\/category\/([\w-]+)$/, async (m) => {
     const c = categoryBySlug(m[1]);
     if (!c) return null;
@@ -88,7 +88,7 @@ const PAGES = [
     const top = (await playerBoard({ county: c.id })).rows.slice(0, 10);
     const standing = row.points ? `${c.name} is number ${row.rank} of 47 with ${n(row.points)} points.` : `${c.name} has no points yet. Be the first to score.`;
     return {
-      ...plain(`${c.name} County quiz ranking`, `${standing} See ${c.name}'s top quiz players and play for your county.`), h1: `${c.name} County`,
+      ...plain(`${c.name} County quiz ranking`, `${standing} See ${c.name}'s top quiz players and play for your county.`, true), h1: `${c.name} County`,
       body: `<p>${esc(standing)}</p>${top.length ? table(['Player', 'Points'], top.map((r) => [link(`/u/${r.username}`, r.username), n(r.points)])) : ''}`,
       trail: [BOARDS, [c.name, `/county/${c.slug}`]], about: countyPlace(c),
     };
@@ -96,7 +96,7 @@ const PAGES = [
   [/^\/u\/([\w.-]+)$/, async (m) => {
     const p = await publicProfile(m[1]);
     if (!p) return null;
-    return { ...plain(`${p.username} from ${p.county}`, `${p.username} has ${n(p.stats.points)} points and ${n(p.stats.wins)} wins for ${p.county} on County Battle.`, !p.indexable), h1: p.username, canonical: `/u/${p.username}`, body: `<p>${link(`/county/${p.countySlug}`, `${p.county} County`)}. ${n(p.stats.points)} points, ${n(p.stats.wins)} wins.</p>`,
+    return { ...plain(`${p.username} from ${p.county}`, `${p.username} has ${n(p.stats.points)} points and ${n(p.stats.wins)} wins for ${p.county} on County Battle.`, true), h1: p.username, canonical: `/u/${p.username}`, body: `<p>${link(`/county/${p.countySlug}`, `${p.county} County`)}. ${n(p.stats.points)} points, ${n(p.stats.wins)} wins.</p>`,
       type: 'ProfilePage', created: new Date(p.since).toISOString(), entity: player(p), trail: [['Players', '/leaderboards/players'], [p.username, `/u/${p.username}`]] };
   }],
   // Shared results open for anyone with the link but stay out of search, because they name players.

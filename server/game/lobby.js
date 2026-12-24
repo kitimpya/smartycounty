@@ -8,10 +8,11 @@ import { categoryById, DIFFICULTIES, REACTIONS } from '../../shared/game.js';
 import { countyById } from '../../shared/counties.js';
 import { randomBytes } from 'node:crypto';
 
-export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt, open }
-// Anyone waiting is matched at once, whatever quiz they picked. People from the same county meet only after WIDEN_MS.
-// If nobody is free after COMPUTER_MS, a practice match against the computer starts.
-const WIDEN_MS = Number(process.env.WIDEN_MS || 4000), COMPUTER_MS = Number(process.env.COMPUTER_MS || 8000);
+export const queue = new Map(); // profile id -> { player, categoryId, difficulty, joinedAt }
+// Real people always come first. Anyone waiting is matched at once, whatever quiz or county, and somebody practising
+// against the computer is moved over the moment a real opponent arrives. The computer only steps in when nobody is free:
+// after ALONE_MS if no other player is on the site, or COMPUTER_MS if somebody is and may still say yes.
+const COMPUTER_MS = Number(process.env.COMPUTER_MS || 8000), ALONE_MS = Number(process.env.ALONE_MS || 2500);
 const rooms = new Map();        // challenge code -> { guest, creator, challenge }: a friend who opened the link and is waiting
 const hosts = new Map();        // challenge code -> creator with the invitation page open
 
@@ -19,7 +20,6 @@ const NAIROBI_DAY = "date_trunc('day', now() at time zone 'Africa/Nairobi') at t
 const problem = (p, code, message) => send(p, { t: 'error', code, message });
 
 export function leaveQueue(id) {
-  clearTimeout(queue.get(id)?.timer);
   clearTimeout(queue.get(id)?.solo);
   if (!queue.delete(id)) return;
   db.query('delete from matchmaking_queue where profile_id = $1', [id]).catch(() => {});
@@ -64,7 +64,6 @@ async function join(p, msg) {
   if (players.get(p.profile.id) !== p) return; // left while we were checking
 
   leaveRooms(p.profile.id);
-  clearTimeout(queue.get(p.profile.id)?.timer);
   clearTimeout(queue.get(p.profile.id)?.solo);
   queue.delete(p.profile.id);
   const entry = { player: p, categoryId: category, difficulty, joinedAt: Date.now() };
@@ -72,16 +71,12 @@ async function join(p, msg) {
   send(p, { t: 'searching', category, difficulty });
   await seek(entry);
   if (queue.get(p.profile.id) === entry) {
-    entry.timer = setTimeout(() => {
-      if (queue.get(p.profile.id) !== entry) return;
-      entry.open = true;
-      seek(entry).catch((e) => console.error('widening the search failed:', e));
-    }, WIDEN_MS).unref();
+    if (await switchOver(entry) || queue.get(p.profile.id) !== entry) return;
     entry.solo = setTimeout(() => {
       if (queue.get(p.profile.id) !== entry) return;
       leaveQueue(p.profile.id);
       new Practice({ player: p, categoryId: category, difficulty }).prepare();
-    }, COMPUTER_MS).unref();
+    }, [...players.keys()].some((id) => id !== p.profile.id && !byPlayer.has(id) && !queue.has(id)) ? COMPUTER_MS : ALONE_MS).unref();
     callIdle(entry);
     db.query(`insert into matchmaking_queue (profile_id, county_id, category_id, difficulty) values ($1,$2,$3,$4)
       on conflict (profile_id) do update set category_id = $3, difficulty = $4, county_id = $2, joined_at = now()`,
@@ -92,7 +87,29 @@ async function join(p, msg) {
 }
 
 const sameQuiz = (a, b) => a.categoryId === b.categoryId && a.difficulty === b.difficulty;
-const suits = (a, b) => a !== b && (a.open || b.open || a.player.profile.county_id !== b.player.profile.county_id);
+const rivals = (a, b) => a.player.profile.county_id !== b.player.profile.county_id;
+async function metTooOften(a, b) {
+  const { n } = await one(
+    `select count(*)::int as n from match_players a join match_players b on b.match_id = a.match_id and b.profile_id = $2
+     join matches m on m.id = a.match_id
+     where a.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and a.created_at >= ${NAIROBI_DAY}`, [a, b]);
+  return n >= (await gameConfig()).same_pair_daily_limit;
+}
+// Nothing in a practice match is saved, so it can stop at any point for a real opponent.
+async function switchOver(entry) {
+  const me = entry.player.profile.id;
+  for (const m of new Set(byPlayer.values())) {
+    const id = m.mode === 'practice' && m.seats[0].id, p = id && players.get(id);
+    if (!p || !m.running() || await metTooOften(me, id)) continue;
+    if (queue.get(me) !== entry) return true;
+    if (!m.running() || players.get(id) !== p) continue;
+    m.stop();
+    send(p, { t: 'real_found', from: entry.player.profile.username });
+    await join(p, { category: m.categoryId, difficulty: m.difficulty });
+    if (queue.get(me) !== entry) return true;
+  }
+  return false;
+}
 
 // Tells people who are only looking around that somebody wants to play. At most once a minute each.
 function callIdle({ player, categoryId, difficulty }) {
@@ -104,16 +121,12 @@ function callIdle({ player, categoryId, difficulty }) {
 
 async function seek(entry) {
   const id = entry.player.profile.id;
-  const cfg = await gameConfig();
   // Longest wait first. Map keeps the order in which players joined.
-  // The same quiz comes before any other.
-  for (const other of [...queue.values()].sort((a, b) => sameQuiz(entry, b) - sameQuiz(entry, a))) {
-    if (!suits(entry, other)) continue;
-    const { n } = await one(
-      `select count(*)::int as n from match_players a join match_players b on b.match_id = a.match_id and b.profile_id = $2
-       join matches m on m.id = a.match_id
-       where a.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and a.created_at >= ${NAIROBI_DAY}`, [id, other.player.profile.id]);
-    if (n >= cfg.same_pair_daily_limit) continue;
+  // Another county comes before the same one, then the same quiz before any other.
+  const fit = (e) => 2 * rivals(entry, e) + sameQuiz(entry, e);
+  for (const other of [...queue.values()].sort((a, b) => fit(b) - fit(a))) {
+    if (other === entry) continue;
+    if (await metTooOften(id, other.player.profile.id)) continue;
     // Both must still be waiting after that check.
     if (queue.get(id) !== entry) return;
     if (queue.get(other.player.profile.id) !== other) continue;

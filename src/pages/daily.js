@@ -3,7 +3,7 @@ import { api, cfg } from '../lib/net.js';
 import { state, loadMe } from '../lib/state.js';
 import { ensurePlayer } from '../lib/guest.js';
 import { avatar, flag } from '../lib/art.js';
-import { KEYS, sudokuGrid } from '../lib/question.js';
+import { KEYS, extra } from '../lib/question.js';
 import { streakLine, goalList, squares } from '../lib/daily.js';
 import { shareWhatsApp, shareX, copy } from '../lib/share.js';
 import { play, music } from '../lib/sound.js';
@@ -41,7 +41,7 @@ async function next() {
   music('battle');
   const pips = [...q.marks].map((m) => (m === 'g' ? 'right' : 'wrong'));
   render(el, html`<div class="battle stage"><div class="solo"><span>${categoryById(q.category).name}</span><span class="secs" id="secs" role="timer"></span><span>Question ${q.index + 1} of ${q.total}, ${q.score} points</span><div class="pips" id="pips">${[0, 1, 2, 3, 4].map((i) => html`<i class="${pips[i] ?? (i === q.index ? 'on' : '')}"></i>`)}</div></div>
-    <div class="timer"><i id="time-line"></i></div><h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}
+    <div class="timer"><i id="time-line"></i></div><h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${extra(q)}
     <div class="answers" id="answers">${q.options.map((o, i) => html`<button type="button" class="answer" data-act="answer" data-i="${i}"><span class="key">${KEYS[i]}</span><span>${o}</span></button>`)}</div><div class="after" id="after" aria-live="polite"></div></div>`);
   scrollTo(0, 0);
   const end = Date.now() + q.left;

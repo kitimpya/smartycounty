@@ -44,7 +44,25 @@ def t_ball(m):
         pent = lambda k: [p + (q @ Vector((math.cos(t)*k*f, math.sin(t)*k*f, .93))).normalized()*(R*1.012) for t in (i/30*math.tau for i in range(30)) for f in (math.cos(math.pi/5)/math.cos((t % (math.tau/5))-math.pi/5),)]
         o.append(mesh(pent(.38) + pent(.25) + pent(.12) + [p+v*(R*1.012)], [(j*30+i, j*30+(i+1) % 30, j*30+30+(i+1) % 30, j*30+30+i) for j in (0, 1) for i in range(30)] + [(60+i, 60+(i+1) % 30, 90) for i in range(30)], INK()))
     return o
-SCOPES = {'overall': t_star, 'general': t_bulb, 'math': t_math, 'technology': t_chip, 'science': t_flask, 'geography': t_globe, 'football': t_ball}
+def t_watch(m):
+    return [disc(.36, .2, m, (0, 0, Z-.05)), disc(.28, .22, WHITE(), (0, -.012, Z-.05)), box((0, 0, Z+.37), (.12, .12, .12), m, .03), box((0, 0, Z+.45), (.22, .14, .07), INK(), .03), box((.29, 0, Z+.25), (.1, .1, .1), INK(), .03, (0, .8, 0)),
+            bar((0, Z-.05), (0, Z+.15), .024, INK(), -.14), bar((0, Z-.05), (.13, Z+.03), .024, LIME(), -.14), ball((0, -.14, Z-.05), .04, INK())] + [bar((math.sin(a)*.2, Z-.05+math.cos(a)*.2), (math.sin(a)*.24, Z-.05+math.cos(a)*.24), .014, INK(), -.12) for a in (k*math.tau/12 for k in range(12))]
+def t_temple(m):
+    o = [prism([(-.46, 0), (0, .24), (.46, 0)], .34, m, (0, 0, Z+.16), .03), box((0, 0, Z+.11), (.84, .34, .08), INK(), .02), box((0, 0, Z-.3), (.84, .36, .08), INK(), .02), box((0, 0, Z-.38), (.96, .42, .08), m, .02), disc(.06, .06, LIME(), (0, -.17, Z+.25), 32)]
+    return o + [lathe([(.075, -.26), (.055, -.23), (.05, .04), (.075, .07)], WHITE(), at=(x, 0, Z), n=20) for x in (-.33, -.11, .11, .33)]
+def t_flag(m):
+    wave = lambda u: .05*math.sin(u*7)
+    def band(z0, z1, c):
+        n = 28; pts = []
+        for y in (-.02, .02): pts += [(-.27+k/n*.66, wave(k/n)+y, Z+z) for k in range(n+1) for z in (z0+.02*math.sin(k/n*5), z1+.02*math.sin(k/n*5))]
+        k2 = 2*(n+1); fs = [(2*k, 2*k+2, 2*k+3, 2*k+1) for k in range(n)] + [(k2+2*k+1, k2+2*k+3, k2+2*k+2, k2+2*k) for k in range(n)]
+        fs += [(2*k+1, 2*k+3, k2+2*k+3, k2+2*k+1) for k in range(n)] + [(2*k, k2+2*k, k2+2*k+2, 2*k+2) for k in range(n)] + [(0, 1, k2+1, k2), (2*n, k2+2*n, k2+2*n+1, 2*n+1)]
+        return mesh(pts, fs, c, smooth=True)
+    return [bar((-.3, Z-.42), (-.3, Z+.44), .032, m), ball((-.3, 0, Z+.46), .06, m), band(.24, .4, LIME()), band(.08, .24, WHITE()), band(-.08, .08, INK())]
+AFRICA = [(-.17, .40), (-.02, .43), (.04, .36), (.16, .36), (.22, .22), (.29, .10), (.42, .11), (.33, -.04), (.22, -.16), (.23, -.26), (.16, -.33), (.09, -.44), (-.01, -.45), (-.05, -.33), (-.09, -.2), (-.06, -.09), (-.13, .0), (-.29, -.01), (-.41, .08), (-.40, .2), (-.31, .32)]
+def t_africa(m): return [prism(AFRICA, .2, m, (0, 0, Z), .035), ball((.17, -.11, Z-.0), .05, LIME()), torus((.17, -.105, Z-.0), .085, .014, INK(), tilt=math.pi/2)]
+def t_pin(m): return [lathe([(.01, .43), (.16, .4), (.27, .28), (.3, .14), (.25, -.02), (.14, -.22), (.01, -.42)], m, at=(0, 0, Z), n=60), disc(.13, .3, WHITE(), (0, -.16, Z+.14)), prism(star(.085), .06, INK(), (0, -.33, Z+.14), .01), torus((0, 0, Z-.41), .2, .02, LIME())]
+SCOPES = {'overall': t_star, 'general': t_bulb, 'math': t_math, 'technology': t_chip, 'science': t_flask, 'geography': t_globe, 'football': t_ball, 'sports': t_watch, 'history': t_temple, 'flags': t_flag, 'shapes': t_africa, 'capitals': t_pin}
 def leaf(x, z, a, m, s=1): o = ball((x, -.02, z), (.055*s, .03, .13*s), m, rot=(0, a, 0)); return o
 def trophy(scope, tier):
     c, r, pl = TIERS[tier]; m = met(c, r); n = list(TIERS).index(tier); p = mat(pl, .22, coat=1)

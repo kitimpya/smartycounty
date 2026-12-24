@@ -90,16 +90,28 @@ describe('ranked matches', () => {
 });
 
 describe('who can play whom', () => {
-  it('matches at once whatever the quiz, and people from one county only after a short wait', async () => {
-    const [p, same, other] = await Promise.all([player('SameOne', 1), player('SameTwo', 1), player('OtherCat', 2)]);
+  it('matches real people at once whatever the quiz or county', async () => {
+    const [p, other] = await Promise.all([player('SameOne', 1), player('OtherCat', 2)]);
     p.queue('science'); await p.wait('searching');
-    same.queue('science'); await same.wait('searching');
-    await pause(1000);
-    expect([p, same].some((x) => x.log.some((m) => m.t === 'matched'))).toBe(false);
-    const [m] = await Promise.all([p.wait('matched', undefined, 3000), (other.queue('geography', 'advanced'), other.wait('matched', undefined, 3000))]);
+    const [m] = await Promise.all([p.wait('matched', undefined, 1500), (other.queue('geography', 'advanced'), other.wait('matched', undefined, 1500))]);
     expect([m.mode, m.category, m.difficulty]).toEqual(['ranked', 'science', 'standard']); // the quiz of whoever waited longer
-    [p, same, other].forEach((x) => x.ws.close());
+    const [x, y] = await Promise.all([player('TwinOne', 3), player('TwinTwo', 3)]);
+    x.queue('science'); await x.wait('searching');
+    y.queue('science'); expect((await y.wait('matched', undefined, 1500)).mode).toBe('ranked');
+    [p, other, x, y].forEach((c) => c.ws.close());
   });
+  it('moves somebody off the computer the moment a real player arrives', async () => {
+    const p = await player('Waiting', 4);
+    p.queue('history');
+    expect((await p.wait('matched', undefined, 12000)).mode).toBe('practice');
+    await p.wait('question', undefined, 15000);
+    const q = await player('Arrives', 6);
+    q.queue('science');
+    expect((await p.wait('real_found', undefined, 3000)).from).toBe('Arrives');
+    const [a, b] = await Promise.all([p.wait('matched', (m) => m.mode === 'ranked', 3000), q.wait('matched', (m) => m.mode === 'ranked', 3000)]);
+    expect([a.mode, b.category]).toEqual(['ranked', 'science']);
+    [p, q].forEach((c) => c.ws.close());
+  }, 60000);
   it('offers practice against a labelled computer when nobody is free, and saves nothing', async () => {
     const p = await player('Alone', 5);
     const before = (await db.query('select count(*)::int n from matches')).rows[0].n;
@@ -499,16 +511,14 @@ describe('pages for search engines and shared links', () => {
     const png = await fetch(`${app.url}/og/${slug}.png`);
     expect(png.headers.get('content-type')).toBe('image/png');
     expect((await png.arrayBuffer()).byteLength).toBeGreaterThan(10000);
-    await db.query("update profiles set allow_indexing = true where id = (select e.profile_id from scoring_events e join profiles p on p.id = e.profile_id where p.status = 'active' limit 1)");
     const map = await wholeMap();
-    expect(map.match(/\/county\//g)).toHaveLength(47);
+    expect(map).not.toMatch(/\/(u|county|r)\//); // website pages only
     expect((await fetch(`${app.url}/nope`)).status).toBe(404);
   });
 
   it('is ready for Google: every listed page opens, can be indexed and describes itself', async () => {
     const map = await wholeMap(), listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(new Set(listed).size).toBe(listed.length);
-    expect(listed.filter((u) => u.includes('/u/'))).toHaveLength(1);
     expect(map).toMatch(/<lastmod>\d{4}-\d\d-\d\dT/);
     const titles = new Set(), about = new Set();
     for (const u of listed) {
@@ -522,7 +532,6 @@ describe('pages for search engines and shared links', () => {
       expect(blocks, u).toHaveLength(1);
       const kinds = blocks[0]['@graph'].flatMap((x) => x['@type']);
       expect(kinds, u).toEqual(expect.arrayContaining(['Organization', 'WebSite', ...(u === `${app.url}/` ? ['VideoGame'] : ['BreadcrumbList'])]));
-      if (u.includes('/u/')) expect(kinds).toContain('ProfilePage');
       titles.add(/<title>(.*?)<\/title>/.exec(page)[1]); about.add(/name="description" content="(.*?)"/.exec(page)[1]);
     }
     expect(titles.size).toBe(listed.length);
@@ -538,7 +547,7 @@ describe('pages for search engines and shared links', () => {
 
   it('keeps private pages out of search and sends odd addresses to the real one', async () => {
     const { slug } = (await db.query('select slug from shareable_results limit 1')).rows[0];
-    for (const p of ['/me', '/play', '/join', '/admin', '/c/abc', `/r/${slug}`, '/nope']) expect(await (await fetch(app.url + p)).text(), p).toContain('<meta name="robots" content="noindex">');
+    for (const p of ['/me', '/play', '/join', '/admin', '/c/abc', `/r/${slug}`, '/county/nyeri', '/nope']) expect(await (await fetch(app.url + p)).text(), p).toContain('<meta name="robots" content="noindex">');
     expect((await fetch(`${app.url}/api/home`)).headers.get('x-robots-tag')).toBe('noindex');
     for (const [from, to] of [['/llm.txt', '/llms.txt'], ['/leaderboards/?period=week', '/leaderboards?period=week'], ['/index.html', '/']]) {
       const r = await fetch(app.url + from, { redirect: 'manual' });

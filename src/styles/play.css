@@ -42,3 +42,5 @@
 @keyframes beat { from { transform: scale(1.7); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .secs.beat { animation: none; } }
 .solo { text-align: center; color: var(--muted); font-size: .92rem; } .solo .secs { display: block; font-size: 1.9rem; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.25; } .solo .secs.low { color: var(--bad-text); }
+.q-pic { display: block; width: auto; height: min(230px, 20vh); aspect-ratio: 4 / 3; margin: 0 auto 12px; } .q-pic.flag { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); } .review .q-pic { height: 110px; margin: 0; } .q:has(+ .q-pic) { min-height: 0; text-align: center; }
+@media (max-width: 640px) { .q-pic ~ .answers .answer { min-height: 64px; } }

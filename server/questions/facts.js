@@ -2,6 +2,7 @@
 import { countries, continents } from 'countries-list';
 import { build, int, pick, sample, shuffle, chance, numbersNear } from './kit.js';
 import { COUNTIES } from '../../shared/counties.js';
+import { WORLD } from './world.js';
 
 /* ---------- Geography ---------- */
 // Countries with one undisputed capital. The first list is the better-known half.
@@ -136,9 +137,14 @@ export const FACTS = {
     advanced: [() => nickname('lesser'), () => ground('lesser'), () => worldCup('lesser'), () => leaguePoints('lesser')],
   },
   geography: {
-    standard: [() => capital(known), () => capital(known), () => countryOfCapital(known), () => continent(known), countyTown],
-    advanced: [() => capital(lesser), () => capital(lesser), () => countryOfCapital(lesser), () => countryOfCapital(lesser), countyCode],
+    standard: [() => continent(known), countyTown, countyTown],
+    advanced: [() => continent(lesser), countyCode],
   },
+  capitals: {
+    standard: [() => capital(known), () => countryOfCapital(known)],
+    advanced: [() => capital(lesser), () => countryOfCapital(lesser)],
+  },
+  ...WORLD,
   science: {
     standard: [() => elementSymbol(COMMON), () => elementName(COMMON), speed],
     advanced: [() => elementSymbol(ELEMENTS), atomicNumber, force, ohm],

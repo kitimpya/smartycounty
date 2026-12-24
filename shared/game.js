@@ -6,6 +6,11 @@ export const CATEGORIES = [
   { id: 'science', name: 'Science', slug: 'science' },
   { id: 'geography', name: 'Geography', slug: 'geography' },
   { id: 'football', name: 'Football', slug: 'football' },
+  { id: 'sports', name: 'Sports', slug: 'sports' },
+  { id: 'history', name: 'History', slug: 'history' },
+  { id: 'flags', name: 'Flags', slug: 'flags' },
+  { id: 'shapes', name: 'Country Shapes', slug: 'country-shapes' },
+  { id: 'capitals', name: 'Capitals', slug: 'capitals' },
 ];
 export const categoryById = (id) => CATEGORIES.find((c) => c.id === id);
 export const categoryBySlug = (slug) => CATEGORIES.find((c) => c.slug === slug);

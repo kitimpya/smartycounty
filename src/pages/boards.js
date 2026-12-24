@@ -15,7 +15,7 @@ const go = async (...a) => (await import('../main.js')).go(...a);
 const TABS = [['/leaderboards', 'Counties'], ['/leaderboards/players', 'Players'], ['/leaderboards/streaks', 'Winning streaks'], ['/leaderboards/hall-of-fame', 'Hall of Fame']];
 const pills = (now) => html`<div class="kinds" role="group" aria-label="Category">${SCOPES.map(([id, t]) => html`<button type="button" data-act="scope" data-id="${id}" aria-pressed="${id === (now || 'overall')}">${ICONS[id] ?? DI.rank}${t}</button>`)}</div>`;
 // The same top on every ranking: title, search, category, then what to rank.
-const top = (at, { title = 'Rankings', scope, search, q } = {}) => html`<div class="rank-top"><h1>${title}</h1>${search ? html`<label class="find"><span class="sr">${search}</span>${FIND}<input type="search" id="q" data-filter="q" value="${q ?? ''}" placeholder="${search}" autocomplete="off"></label>` : ''}</div>
+const top = (at, { title = 'Rankings', scope, search, q, cards } = {}) => html`<div class="rank-top"><h1>${title}</h1>${cards ? html`<button type="button" class="btn small line" data-act="cards">Download JPG</button>` : ''}${search ? html`<label class="find"><span class="sr">${search}</span>${FIND}<input type="search" id="q" data-filter="q" value="${q ?? ''}" placeholder="${search}" autocomplete="off"></label>` : ''}</div>
   ${pills(scope)}<nav class="under" aria-label="Rankings">${TABS.map(([h, t]) => html`<a href="${h}" ${h === at ? html`aria-current="page"` : ''}>${t}</a>`)}</nav>`;
 const FIND = html`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>`;
 // Second, first, third, like on a real podium.
@@ -25,7 +25,7 @@ const move = (m) => (m > 0 ? html`<span class="up" title="Up ${m} since yesterda
 export const pager = ({ page, total, size }) => (total > size ? html`<div class="pager"><button class="btn small" data-act="page" data-p="${page - 1}" ${page === 1 ? html`disabled` : ''}>Previous</button><span class="muted num">Page ${page} of ${Math.ceil(total / size)}</span><button class="btn small" data-act="page" data-p="${page + 1}" ${page * size >= total ? html`disabled` : ''}>Next</button></div>` : '');
 
 // Shared behaviour: load, redraw in place when scores change, and keep filters in the address.
-function board({ title, shell, load, draw, path }) {
+function board({ title, shell, load, draw, path, cards }) {
   let off, opts, turn = 0;
   const url = () => { const s = new URLSearchParams(Object.entries(opts).filter(([k, v]) => v && k !== 'fixed' && !(k === 'page' && v === 1))); return s.size ? `?${s}` : ''; };
   const refresh = async () => {
@@ -58,6 +58,7 @@ function board({ title, shell, load, draw, path }) {
     actions: {
       page(b) { opts.page = Number(b.dataset.p); history.replaceState(null, '', location.pathname + url()); refresh(); scrollTo({ top: 0, behavior: 'smooth' }); },
       period(b) { b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); apply({ period: b.dataset.id === 'all' ? '' : b.dataset.id }); },
+      cards: async () => (await import('../lib/rankcards.js')).rankDialog(() => cards(opts), path),
       scope(b) {
         if (path === 'counties') return go(b.dataset.id === 'overall' ? '/leaderboards' : `/category/${categoryById(b.dataset.id).slug}`, { replace: true });
         b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
@@ -68,6 +69,8 @@ function board({ title, shell, load, draw, path }) {
 }
 const periods = (now = 'all') => html`<div class="toggle" role="group" aria-label="Period">${PERIODS.map(([id, t]) => html`<button type="button" data-act="period" data-id="${id}" aria-pressed="${id === (now || 'all')}">${t}</button>`)}</div>`;
 
+const about = (scope, period) => `${scope === 'overall' ? 'All categories' : categoryById(scope).name}. ${PERIODS.find(([id]) => id === (period || 'all'))[1]}, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+const COUNTY_PAGE = 10;
 let countyScope = 'overall';
 export const counties = board({
   title: 'County rankings',
@@ -76,22 +79,37 @@ export const counties = board({
     const cat = p.category ? categoryBySlug(p.category) : null;
     if (p.category && !cat) return null;
     countyScope = cat?.id ?? 'overall';
-    return html`<div class="stack">${top('/leaderboards', { title: cat ? `Smartest county in ${cat.name}` : 'Rankings', scope: countyScope, search: 'Search counties', q: o.q })}${periods(o.period)}</div>`;
+    return html`<div class="stack">${top('/leaderboards', { title: cat ? `Smartest county in ${cat.name}` : 'Rankings', scope: countyScope, search: 'Search counties', q: o.q, cards: true })}${periods(o.period)}</div>`;
+  },
+  async cards(o) {
+    const rows = await api(`leaderboard/counties?scope=${countyScope}&period=${o.period || 'all'}`, { auth: false });
+    return { title: 'County rankings', sub: about(countyScope, o.period), rows: rows.map(({ rank, name, points }) => ({ rank, name, points })) };
   },
   load: (o) => api(`leaderboard/counties?scope=${countyScope}&period=${o.period || 'all'}`, { auth: false }),
   draw(all, o) {
     const mine = all.find((r) => r.id === state.me?.profile?.countyId), q = (o.q ?? '').toLowerCase(), rows = all.filter((r) => r.name.toLowerCase().includes(q)), best = all.filter((r) => r.points > 0).slice(0, 3);
     const up = mine?.points && all.filter((r) => r.points > mine.points).at(-1);
-    return html`${q ? '' : podium(best.map((r) => ({ name: r.name, href: `/county/${r.slug}`, points: r.points, face: flag(r.name, true) })))}
-    ${mine && !q ? html`<p class="yours">${flag(mine.name)}<span><b>${mine.name}</b> ${mine.points ? `is number ${mine.rank} with ${n(mine.points)} points.${up ? ` ${n(up.points - mine.points)} behind ${up.name}.` : ' Top of Kenya.'}` : 'has no points here yet.'}</span><a class="btn small primary" href="/">Play</a></p>` : ''}
-    ${rows.length ? '' : html`<p class="empty">No county has that name.</p>`}<div class="table-box"><table><thead><tr><th class="l">Rank</th><th class="l">County</th><th>Points</th><th>Move</th><th>Played</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th><th>Accuracy</th><th>Active players</th></tr></thead><tbody>${rows.map((r) => html`<tr class="${r.rank <= 3 && r.points ? 'top' : ''} ${state.me?.profile?.countyId === r.id ? 'me' : ''}"><td class="l">${r.points ? r.rank : '–'}</td><td class="l"><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a></td><td class="strong">${n(r.points)}</td><td>${move(r.move)}</td><td>${n(r.matches)}</td><td>${n(r.wins)}</td><td>${n(r.losses)}</td><td>${n(r.draws)}</td><td>${r.matches ? `${r.winRate}%` : '–'}</td><td>${r.matches ? `${r.accuracy}%` : '–'}</td><td>${n(r.active)}</td></tr>`)}</tbody></table></div>`;
+    return html`${q || o.page > 1 ? '' : podium(best.map((r) => ({ name: r.name, href: `/county/${r.slug}`, points: r.points, face: flag(r.name, true) })))}
+    ${mine && !q && o.page === 1 ? html`<p class="yours">${flag(mine.name)}<span><b>${mine.name}</b> ${mine.points ? `is number ${mine.rank} with ${n(mine.points)} points.${up ? ` ${n(up.points - mine.points)} behind ${up.name}.` : ' Top of Kenya.'}` : 'has no points here yet.'}</span><a class="btn small primary" href="/">Play</a></p>` : ''}
+    ${rows.length ? '' : html`<p class="empty">No county has that name.</p>`}<div class="table-box"><table><thead><tr><th class="l">Rank</th><th class="l">County</th><th>Points</th><th>Move</th><th>Played</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th><th>Accuracy</th><th>Active players</th></tr></thead><tbody>${rows.slice((o.page - 1) * COUNTY_PAGE, o.page * COUNTY_PAGE).map((r) => html`<tr class="${r.rank <= 3 && r.points ? 'top' : ''} ${state.me?.profile?.countyId === r.id ? 'me' : ''}"><td class="l">${r.points ? r.rank : '–'}</td><td class="l"><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a></td><td class="strong">${n(r.points)}</td><td>${move(r.move)}</td><td>${n(r.matches)}</td><td>${n(r.wins)}</td><td>${n(r.losses)}</td><td>${n(r.draws)}</td><td>${r.matches ? `${r.winRate}%` : '–'}</td><td>${r.matches ? `${r.accuracy}%` : '–'}</td><td>${n(r.active)}</td></tr>`)}</tbody></table></div>${pager({ page: o.page, total: rows.length, size: COUNTY_PAGE })}`;
   },
 });
 
 const nothing = html`<p class="empty">No players match that yet. <a class="text-link" href="/">Play a match</a> to get on the board.</p>`;
 export const playersPage = board({
   title: 'Player rankings',
-  shell: (o) => html`<div class="stack">${top('/leaderboards/players', { scope: o.scope, search: 'Search players', q: o.q })}${periods(o.period)}
+  path: 'players',
+  async cards(o) {
+    const rows = [];
+    for (let page = 1; page <= 4; page++) {
+      const d = await api(`leaderboard/players?${new URLSearchParams({ scope: o.scope || 'overall', period: o.period || 'all', county: o.county || '', sort: 'points', page })}`, { auth: false });
+      rows.push(...d.rows.map((x) => ({ rank: o.county ? x.county_rank : x.rank, name: x.username, sub: `${x.county} County`, points: x.points })));
+      if (page * d.size >= d.total) break;
+    }
+    if (!rows.length) throw new Error('Nobody has scored here yet, so there is nothing to download.');
+    return { title: o.county ? `Best of ${COUNTIES.find((c) => c.slug === o.county)?.name}` : 'Top players', sub: about(o.scope || 'overall', o.period), rows };
+  },
+  shell: (o) => html`<div class="stack">${top('/leaderboards/players', { scope: o.scope, search: 'Search players', q: o.q, cards: true })}${periods(o.period)}
     <div class="filters">${select('county', 'County', [...COUNTIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => [c.slug, c.name]), o.county, 'All counties')}
     ${select('sort', 'Sort by', [['points', 'Points'], ['wins', 'Wins'], ['winRate', 'Win rate'], ['matches', 'Matches played'], ['streak', 'Current streak'], ['best', 'Best streak']], o.sort ?? 'points')}</div></div>`,
   load: (o) => api(`leaderboard/players?${new URLSearchParams({ scope: o.scope || 'overall', period: o.period || 'all', county: o.county || '', q: o.q || '', sort: o.sort || 'points', page: o.page })}`, { auth: false }),
@@ -109,9 +127,9 @@ export const streaks = board({
 const month = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 export const fame = board({
   title: 'Hall of Fame',
-  shell: (o) => html`<div class="stack">${top('/leaderboards/hall-of-fame', { scope: o.scope })}<p class="muted">The best three counties and players of every month. A month closes at midnight on its last day.</p></div>`,
+  shell: (o) => html`<div class="stack">${top('/leaderboards/hall-of-fame', { scope: o.scope })}<p class="muted">The best three counties and players of all time, and of every month. A month closes at midnight on its last day.</p></div>`,
   load: (o) => api(`leaderboard/fame?scope=${o.scope || 'overall'}`, { auth: false }),
-  draw: (d) => (d.length ? html`<div class="stack-l">${d.map((m) => html`<section class="stack"><h2>${month(m.month)}</h2><div class="fame"><ol class="mini">${m.counties.map((r) => html`<li><span class="rank num">${r.rank}</span><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a><b class="num">${n(r.points)}</b></li>`)}</ol><ol class="mini faces">${m.players.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small class="with-flag">${flag(r.county)}${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol></div></section>`)}</div>` : html`<p class="empty">No month has finished yet. The first winners go in at the end of this month.</p>`),
+  draw: (d) => (d.length ? html`<div class="stack-l">${d.map((m) => html`<section class="stack"><h2>${m.month === 'all' ? 'All time' : month(m.month)}</h2><div class="fame"><ol class="mini">${m.counties.map((r) => html`<li><span class="rank num">${r.rank}</span><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a><b class="num">${n(r.points)}</b></li>`)}</ol><ol class="mini faces">${m.players.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small class="with-flag">${flag(r.county)}${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol></div></section>`)}</div>` : html`<p class="empty">Nobody has scored here yet. Win a ranked match and your county goes straight in.</p>`),
 });
 
 let off;
