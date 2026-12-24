@@ -1,7 +1,7 @@
 // Draws a share card on one of the torn-paper backgrounds and saves it as a JPG.
 // Loaded only when someone asks for a card.
 import { facts } from './facts.js';
-import { cfg } from '../lib/net.js';
+import { SITE_HOST } from '../../shared/site.js';
 import { logoSvg, LOGO_RATIO } from '../../shared/logo.js';
 import { DEFAULT_LOOK, validLook } from '../../shared/wardrobe.js';
 import { ROLES } from '../../shared/showcase.js';
@@ -50,9 +50,9 @@ export async function paintCard(card, size, style = 'green') {
   const srcH = Math.min(bg.height, (bg.width * H) / W);
   c.drawImage(bg, 0, Math.min(at.top, bg.height - srcH), bg.width, srcH, 0, 0, W, H);
 
-  const pad = size === 'x' ? 52 : 64, tall = size === 'story', lh = tall ? 118 : size === 'x' ? 68 : 84, ly = tall ? 78 : size === 'x' ? 28 : 38;
+  const pad = size === 'x' ? 52 : 64, tall = size === 'story', lh = tall ? 90 : size === 'x' ? 68 : 84, ly = tall ? 78 : size === 'x' ? 28 : 38;
   c.drawImage(logo, pad - 6, ly, lh * LOGO_RATIO, lh);
-  text(new URL(cfg.url).host, W - pad, ly + lh * 0.62, tall ? 34 : 26, 'bold', '#FFFFFF', 'right', W * 0.42);
+  text(SITE_HOST, W - pad, ly + lh * 0.62, tall ? 30 : 26, 'bold', '#FFFFFF', 'right', W * 0.42);
 
   // The content is laid out at one size, then scaled to fill the clear area.
   const [y0, y1] = at.box, room = y1 - y0, wide = size === 'x';
@@ -109,7 +109,7 @@ export async function paintCard(card, size, style = 'green') {
     chipRow(y + 526 * u);
   }
 
-  text(`Check it: ${new URL(cfg.url).host}/r/${card.slug}`, pad, H - (tall ? 70 : wide ? 34 : 40), tall ? 34 : wide ? 24 : 27, 'bold', S.ink, 'left', W * 0.75);
+  text(`Check it: ${SITE_HOST}/r/${card.slug}`, pad, H - (tall ? 70 : wide ? 34 : 40), tall ? 34 : wide ? 24 : 27, 'bold', S.ink, 'left', W * 0.75);
   return canvas;
 }
 export const drawCard = async (card, size, style) => {

@@ -1,7 +1,7 @@
 // Preview pictures for shared links, drawn on the server so they always show the real result.
 import { readFileSync } from 'node:fs';
 import { previewImage } from './avatar.js';
-import { config } from '../config.js';
+import { SITE_HOST } from '../../shared/site.js';
 import { getShare } from '../share.js';
 import { esc } from './kit.js';
 import { LOGO_BOX, logoShapes } from '../../shared/logo.js';
@@ -21,7 +21,7 @@ function frame(inner) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
   <image width="1200" height="675" href="${back()}"/>
   <svg x="84" y="72" width="283" height="64" viewBox="${LOGO_BOX}">${logoShapes()}</svg>
-  ${text(1112, 120, 26, WHITE, new URL(config.publicUrl).host, { bold: false, anchor: 'end' })}
+  ${text(1112, 120, 26, WHITE, SITE_HOST, { bold: false, anchor: 'end' })}
   ${inner}</svg>`;
 }
 
