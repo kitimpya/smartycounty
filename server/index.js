@@ -102,6 +102,16 @@ attach(server);
 await loadTemplate().catch(() => { console.error('The website has not been built. Run "npm run build" first.'); process.exit(1); });
 await loadFiles();
 
+// Says plainly what is wrong with the database settings, without ever printing the password.
+await db.query('select 1 from questions limit 1').catch((e) => {
+  const why = e.code === '28P01' || /password authentication|SASL/i.test(e.message) ? 'the password in DATABASE_URL is wrong. Reset it in Supabase > Database > Settings, then paste the new one.'
+    : /tenant or user not found|ENOTFOUND/i.test(`${e.message} ${e.code}`) ? 'the user name or host in DATABASE_URL is wrong. Copy the address again from Supabase > Connect > Session pooler.'
+      : /ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|timeout/i.test(`${e.message} ${e.code}`) ? 'the database cannot be reached. Use the Session pooler address from Supabase > Connect, not the direct one.'
+        : e.code === '42P01' ? 'the database has no County Battle tables. Check that DATABASE_URL is for the right project.' : e.message;
+  console.error(`The database did not open: ${why}`);
+  process.exit(1);
+});
+
 // Matches live in this process. Any still marked active were cut off by a restart, so they end with no points.
 await db.query("update matches set status = 'cancelled', finalized_at = now() where status = 'active'");
 await db.query('delete from matchmaking_queue');

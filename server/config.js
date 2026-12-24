@@ -4,16 +4,29 @@ import { SITE_URL } from '../shared/site.js';
 const env = process.env;
 if (env.NODE_ENV !== 'production') { try { process.loadEnvFile?.(); } catch { /* no .env file */ } }
 
-const need = (key) => {
-  if (!env[key]) { console.error(`Missing environment variable ${key}. See .env.example.`); process.exit(1); }
-  return env[key];
-};
+// Forgives values pasted with spaces or quote marks around them.
+for (const k of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PUBLIC_URL', 'PAYSTACK_SECRET_KEY', 'HASH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) if (env[k]) env[k] = env[k].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+const missing = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'].filter((k) => !env[k]);
+if (missing.length) { console.error(`Add ${missing.length > 1 ? 'these environment variables' : 'this environment variable'}, then deploy again: ${missing.join(', ')}. The README says where to find each one.`); process.exit(1); }
+const need = (key) => env[key];
+
+// Passwords may contain signs such as # or @ that have a meaning in an address, so they are encoded here.
+export function databaseAddress(raw) {
+  const m = /^(postgres(?:ql)?:\/\/[^:/@]+:)(.*)(@[^@/]+(?:\/.*)?)$/.exec(raw);
+  if (!m && /^postgres(ql)?:\/\/[^:/@]+@[^@/]+/.test(raw)) return raw; // a local database with no password
+  if (!m) throw new Error('DATABASE_URL should look like postgresql://USER:PASSWORD@HOST:5432/postgres. Copy it from Supabase > Connect > Session pooler.');
+  if (/^\[.*\]$/.test(m[2]) || /YOUR.?(DATABASE.?)?PASSWORD/i.test(m[2])) throw new Error('DATABASE_URL still has the placeholder in it. Replace it, brackets included, with your real database password.');
+  let plain = m[2];
+  try { plain = decodeURIComponent(m[2]); } catch { /* it was not encoded */ }
+  return m[1] + encodeURIComponent(plain) + m[3];
+}
+const database = () => { try { return databaseAddress(need('DATABASE_URL')); } catch (e) { console.error(e.message); return process.exit(1); } };
 const url = (key, fallback) => (env[key] || fallback).replace(/\/+$/, '');
 
 export const config = {
   production: env.NODE_ENV === 'production',
   port: Number(env.PORT || 3000),
-  databaseUrl: need('DATABASE_URL'),
+  databaseUrl: database(),
   databaseCa: (env.DATABASE_CA_CERT || '').replace(/\\n/g, '\n'),
   databaseSsl: env.DATABASE_SSL !== 'off',
   supabaseUrl: need('SUPABASE_URL').replace(/\/+$/, ''),
