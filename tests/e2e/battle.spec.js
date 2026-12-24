@@ -137,13 +137,13 @@ test('every page opens, fits its screen and has no errors', async ({ browser }) 
   for (const width of [360, 768, 1280]) {
     const p = await visitor(browser, { viewport: { width, height: 800 }, colorScheme: 'light' });
     if (width === 768) await p.addInitScript(() => localStorage.setItem('sc.theme', 'light'));
-    for (const path of ['/', '/how-to-play', '/leaderboards', '/leaderboards?period=week', '/category/mathematics', '/leaderboards/players', '/leaderboards/streaks', '/county/nyeri', '/u/MathKing254', `/r/${slug}`, '/join', '/donate', '/privacy', '/terms', '/nothing-here']) {
+    for (const path of ['/', '/how-to-play', '/leaderboards', '/leaderboards?period=week', '/category/mathematics', '/leaderboards/players', '/leaderboards/streaks', '/county/nyeri', '/u/MathKing254', `/r/${slug}`, '/join', '/donate', '/brand', '/privacy', '/terms', '/nothing-here']) {
       await p.goto(app.url + path);
       await p.waitForLoadState('networkidle');
       expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
       expect(await p.evaluate(() => { const bar = document.querySelector('#bar').getBoundingClientRect(); return [...document.querySelectorAll('.bar-end > *')].every((x) => !x.offsetWidth || x.getBoundingClientRect().right <= bar.right); }), `top bar at ${width}`).toBe(true);
       expect(await p.locator('h1').count(), path).toBe(1);
-      if (['/leaderboards', '/leaderboards/players', '/county/nyeri', '/u/MathKing254', '/'].includes(path) || path.startsWith('/r/')) await snap(p, `page-${width}-${path.replace(/\W+/g, '_')}`, path !== '/leaderboards');
+      if (['/leaderboards', '/leaderboards/players', '/county/nyeri', '/u/MathKing254', '/'].includes(path) || path === '/brand' || path.startsWith('/r/')) await snap(p, `page-${width}-${path.replace(/\W+/g, '_')}`, path !== '/leaderboards');
     }
     expect(p.problems.filter((x) => !/404/.test(x))).toEqual([]);
     await p.context().close();

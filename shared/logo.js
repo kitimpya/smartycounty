@@ -5,9 +5,12 @@ const WORDS = '<path d="M309.3 219.4Q309.6 215 310.1 212.9L316.8 178.8Q319.3 166
 export const LOGO_BOX = '0 54 1691 298';
 export const LOGO_RATIO = 1691 / 298;
 const DARK = { ink: '#FFFFFF', lime: '#A8F602', back: '#062614' };
+export const ON_LIGHT = { ink: '#0C141D', lime: '#4E9400', back: '#FFFFFF' };
 const paint = (s, { ink, lime, back }) => s.replaceAll('INK', ink).replaceAll('LIME', lime).replaceAll('BACK', back);
 
 export const logoShapes = (colours = DARK) => paint(ICON + WORDS, colours);
-export const logoSvg = (colours, attrs = 'width="1691" height="298"') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_BOX}" ${attrs}>${logoShapes(colours)}</svg>`;
-// The shield on its own, for the browser tab and phone home screens.
+export const logoSvg = (colours = DARK, attrs = 'width="1691" height="298"') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_BOX}" ${attrs}>${logoShapes(colours)}</svg>`;
+// The shield and arrows with nothing behind them.
+export const shieldSvg = (colours = DARK) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 50 300 300" width="300" height="300">${paint(ICON, colours)}</svg>`;
+// The shield in a square, for the browser tab and phone home screens.
 export const iconSvg = (attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" ${attrs}><rect width="64" height="64" rx="14" fill="#01411B"/><g transform="translate(5.500 -5.600) scale(.189)">${paint(ICON, DARK)}</g></svg>`;

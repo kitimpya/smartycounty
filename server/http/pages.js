@@ -47,6 +47,7 @@ const PAGES = [
   })],
   [/^\/how-to-play$/, async () => plain('How to play', 'Pick your county, meet a real opponent and answer five questions. Every correct answer earns 3 points for your county.')],
   [/^\/donate$/, async () => plain('Donate', 'Help keep County Battle free for all 47 counties. Donate any amount with M-Pesa, Airtel Money or card.')],
+  [/^\/brand$/, async () => ({ ...plain('Brand and logo downloads', 'Download the County Battle logo, shield and app icon as PNG or SVG, with our colours, fonts and simple rules for using them.'), h1: 'Our logo and colours' })],
   [/^\/privacy$/, async () => plain('Privacy policy', 'What County Battle stores about you, why, and how to delete it.')],
   [/^\/terms$/, async () => plain('Terms of use', 'The rules for playing on County Battle.')],
   [/^\/(join|me|play|admin)$/, async (m) => plain({ join: 'Create your profile', me: 'My dashboard', play: 'Play', admin: 'Admin' }[m[1]], HOME.description, true)],
@@ -121,7 +122,7 @@ export async function renderPage(path) {
 
 export async function sitemap() {
   const people = await many("select username from profiles where status = 'active' and allow_indexing order by last_seen_at desc limit 5000");
-  const paths = ['/', '/how-to-play', '/donate', '/leaderboards', '/leaderboards/players', '/leaderboards/streaks', '/privacy', '/terms', ...CATEGORIES.map((c) => `/category/${c.slug}`), ...COUNTIES.map((c) => `/county/${c.slug}`), ...people.map((p) => `/u/${p.username}`)];
+  const paths = ['/', '/how-to-play', '/donate', '/brand', '/leaderboards', '/leaderboards/players', '/leaderboards/streaks', '/privacy', '/terms', ...CATEGORIES.map((c) => `/category/${c.slug}`), ...COUNTIES.map((c) => `/county/${c.slug}`), ...people.map((p) => `/u/${p.username}`)];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `<url><loc>${esc(config.publicUrl + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 }
 export const robots = () => `User-agent: *\nDisallow: /api/\nDisallow: /admin\nDisallow: /me\nDisallow: /play\nAllow: /\n\nSitemap: ${config.publicUrl}/sitemap.xml\n`;

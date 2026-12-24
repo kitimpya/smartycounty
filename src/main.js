@@ -25,6 +25,7 @@ const ROUTES = [
   [/^\/r\/(?<slug>\w+)$/, lazy(() => import('./pages/result.js'))],
   [/^\/how-to-play$/, lazy(info, 'howTo')],
   [/^\/donate$/, lazy(() => import('./pages/donate.js'))],
+  [/^\/brand$/, lazy(() => import('./pages/brand.js'))],
   [/^\/privacy$/, lazy(info, 'privacy')],
   [/^\/terms$/, lazy(info, 'terms')],
   [/^\/admin$/, lazy(() => import('./pages/admin.js'))],
