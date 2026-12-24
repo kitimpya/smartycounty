@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from '../config.js';
 import { getShare } from '../share.js';
 import { esc } from './kit.js';
+import { LOGO_BOX, logoShapes } from '../../shared/logo.js';
 import { categoryById } from '../../shared/game.js';
 
 const font = (f) => fileURLToPath(new URL(`../assets/${f}`, import.meta.url));
@@ -11,7 +12,7 @@ const FONTS = { fontFiles: [font('Inter-Medium.ttf'), font('Inter-ExtraBold.ttf'
 const text = (x, y, size, fill, s, { bold = true, anchor = 'start', max } = {}) => {
   // Shrinks long names so they stay inside their column.
   const fit = max ? Math.min(size, max / (String(s).length * 0.6)) : size;
-  return `<text x="${x}" y="${y}" font-family="Inter" font-weight="${bold ? 800 : 500}" font-size="${fit}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
+  return `<text x="${x}" y="${y}" font-family="${bold ? 'Inter Heavy' : 'Inter'}" font-size="${fit}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
 };
 const n = (x) => Number(x ?? 0).toLocaleString('en-GB');
 const LIME = '#8CFF00', WHITE = '#FFFFFF', GREY = '#94A3B8', GOLD = '#FACC15';
@@ -21,7 +22,7 @@ function frame(inner) {
   <rect width="1200" height="675" fill="#080D14"/>
   <rect x="28" y="28" width="1144" height="619" rx="36" fill="#111923" stroke="#263241" stroke-width="3"/>
   <rect x="44" y="44" width="1112" height="587" rx="24" fill="none" stroke="${LIME}" stroke-opacity=".75" stroke-width="3" stroke-dasharray="16 11" stroke-linecap="round"/>
-  ${text(88, 122, 38, WHITE, 'Smarty')}${text(224, 122, 38, LIME, 'County')}
+  <svg x="84" y="72" width="283" height="64" viewBox="${LOGO_BOX}">${logoShapes()}</svg>
   ${text(1112, 120, 24, GREY, new URL(config.publicUrl).host, { bold: false, anchor: 'end' })}
   ${inner}</svg>`;
 }
@@ -42,7 +43,7 @@ function shareSvg({ kind, data: d }) {
 
 const homeSvg = () => frame(`${text(600, 240, 30, LIME, '47 COUNTIES. ONE CHAMPION.', { anchor: 'middle' })}
   ${text(600, 350, 84, WHITE, 'Which county is the', { anchor: 'middle' })}
-  ${text(560, 450, 84, WHITE, 'smartest in', { anchor: 'middle' }).replace('x="560"', 'x="480"')}${text(870, 450, 84, LIME, 'Kenya?', { anchor: 'middle' })}
+  ${text(441, 450, 84, WHITE, 'smartest in', { anchor: 'middle' })}${text(843, 450, 84, LIME, 'Kenya?', { anchor: 'middle' })}
   ${text(600, 550, 32, GREY, 'Battle a real person in a five-question quiz.', { bold: false, anchor: 'middle' })}`);
 
 const cache = new Map();

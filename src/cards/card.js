@@ -1,6 +1,7 @@
 // Draws a share card with the Canvas API. Loaded only when someone asks for one.
 import { facts } from './facts.js';
 import { cfg } from '../lib/net.js';
+import { logoSvg, LOGO_RATIO } from '../../shared/logo.js';
 
 const SIZES = { square: [1080, 1080], x: [1200, 675], story: [1080, 1920] };
 const C = { bg: '#080D14', card: '#111923', line: '#263241', lime: '#8CFF00', white: '#FFFFFF', grey: '#94A3B8', gold: '#FACC15' };
@@ -8,6 +9,9 @@ const C = { bg: '#080D14', card: '#111923', line: '#263241', lime: '#8CFF00', wh
 export async function drawCard(card, size) {
   const [W, H] = SIZES[size];
   await Promise.all(['500 40px Inter', '800 40px Inter'].map((f) => document.fonts.load(f)));
+  const logo = new Image();
+  logo.src = `data:image/svg+xml,${encodeURIComponent(logoSvg())}`;
+  await logo.decode();
   const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const c = canvas.getContext('2d');
   const wide = size === 'x', tall = size === 'story';
@@ -35,10 +39,8 @@ export async function drawCard(card, size) {
 
   const L = m + hem + (wide ? 44 : 56), R = W - L, inner = R - L;
   let y = m + hem + (tall ? 130 : wide ? 72 : 92);
-  c.font = '800 44px Inter';
-  text('Smarty', L, y, wide ? 36 : 44);
-  const w = c.measureText('Smarty').width;
-  text('County', L + w, y, wide ? 36 : 44, { color: C.lime });
+  const lh = wide ? 60 : tall ? 100 : 74;
+  c.drawImage(logo, L - 4, y - lh * (tall ? 0.68 : 0.88), lh * LOGO_RATIO, lh);
   text(new URL(cfg.url).host, R, y, wide ? 24 : 28, { weight: 500, color: C.grey, align: 'right' });
 
   const rows = wide ? f.rows.slice(0, 4) : f.rows, rowH = wide ? 62 : tall ? 104 : 74;
