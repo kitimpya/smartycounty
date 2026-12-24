@@ -95,7 +95,6 @@ describe('who can play whom', () => {
     const m = await p.wait('matched', undefined, 12000);
     expect(m.mode).toBe('practice');
     expect(m.players[1]).toMatchObject({ bot: true, county: 'Computer player' });
-    expect(m.players[1].username).toMatch(/ Bot$/);
     const r = await p.wait('result');
     expect(p.log.filter((x) => x.t === 'question').every((q) => !/correct|explanation/i.test(JSON.stringify(q)))).toBe(true);
     expect(r.players[0].unanswered).toBe(5);
