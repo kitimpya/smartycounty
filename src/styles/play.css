@@ -37,3 +37,7 @@
 .link-box { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border: 1.5px dashed var(--accent); border-radius: var(--radius); background: var(--card); } .link-box output { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 650; }
 .steps { display: grid; gap: 10px; text-align: left; counter-reset: s; } .steps li { counter-increment: s; display: flex; gap: 12px; align-items: baseline; } .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); color: var(--accent); font-weight: 800; font-size: .85rem; }
 .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+/* The last four seconds: each number lands with a tick. */
+.secs.low { color: var(--bad-text); } .secs.beat { animation: beat .45s ease-out; }
+@keyframes beat { from { transform: scale(1.7); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .secs.beat { animation: none; } }

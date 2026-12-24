@@ -63,7 +63,7 @@ function ask(q) {
   document.activeElement?.blur?.();
   render(el, html`<div class="battle stage"><div class="sides">${side(me(), 0)}
       <div class="mid"><span>${categoryById(match.category).name}</span><span class="secs" id="secs" role="timer"></span><span>Question ${q.index + 1} of ${q.total}</span><div class="pips" id="pips">${pips()}</div></div>${side(them(), 1)}</div>
-    <div class="timer"><i id="bar"></i></div>
+    <div class="timer"><i id="time-line"></i></div>
     <h1 class="q ${q.text.length > 75 ? 'long' : ''}">${q.text}</h1>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}
     <div class="answers" id="answers">${q.options.map((o, i) => html`<button type="button" class="answer" data-act="answer" data-i="${i}"><span class="key">${KEYS[i]}</span><span>${o}</span></button>`)}</div>
     <div class="after" id="after" aria-live="polite"></div>
@@ -71,9 +71,9 @@ function ask(q) {
     <button type="button" class="quit" data-act="quit">Leave match</button></div>`);
   if (!q.resumed) scrollTo(0, 0);
   const total = q.closesAt - q.opensAt, left = Math.max(0, q.closesAt - serverNow());
-  const bar = $('#bar');
+  const bar = $('#time-line');
   bar.animate([{ transform: `scaleX(${Math.min(1, left / total)})` }, { transform: 'scaleX(0)' }], { duration: left, fill: 'forwards' });
-  const tick = () => { const s = Math.max(0, Math.ceil((q.closesAt - serverNow()) / 1000)); const e = $('#secs'); if (e) { if (s <= 3 && s > 0 && e.textContent !== String(s)) play('tick', 0.45); e.textContent = s; e.classList.toggle('low', s <= 5); } };
+  const tick = () => { const s = Math.max(0, Math.ceil((q.closesAt - serverNow()) / 1000)); const e = $('#secs'); if (e) { if (e.textContent === String(s)) return; e.textContent = s; e.classList.toggle('low', s <= 4); if (s <= 4 && s > 0) { play('tick', 0.9, 4 - s); e.classList.remove('beat'); void e.offsetWidth; e.classList.add('beat'); } } };
   tick();
   every(tick, 200);
   away();
@@ -92,7 +92,7 @@ function reveal(m) {
   if (!question || m.index !== question.index) return;
   clear();
   phase = 'reveal';
-  $('#bar')?.getAnimations().forEach((a) => a.pause());
+  $('#time-line')?.getAnimations().forEach((a) => a.pause());
   const my = m.picks[match.you], their = m.picks[1 - match.you];
   match.players.forEach((p, i) => { p.score = m.scores[i]; });
   marks[m.index] = my.correct ? 'right' : 'wrong';

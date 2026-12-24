@@ -212,7 +212,12 @@ test('with nobody free, a guest practises against the computer', async ({ browse
   await snap(p, 'practice-versus');
   for (let i = 0; i < 5; i++) {
     await expect(p.locator('.mid')).toContainText(`Question ${i + 1} of 5`, { timeout: 20000 });
-    if (i === 0) await snap(p, 'practice-battle');
+    if (i === 0) {
+      await expect(p.locator('.secs')).toHaveClass(/low/, { timeout: 30000 });
+      await expect(p.locator('.secs')).toHaveText('2');
+      expect(await p.evaluate(() => { const b = document.querySelector('.bar'), t = document.querySelector('.timer i'); return [Math.round(b.getBoundingClientRect().width) === b.offsetWidth, t.getBoundingClientRect().width < t.offsetWidth / 3]; })).toEqual([true, true]);
+      await snap(p, 'practice-battle');
+    }
     await p.locator('.answer').first().click();
   }
   await expect(p.locator('.verdict')).toBeVisible({ timeout: 20000 });
