@@ -28,7 +28,7 @@ async function signUp(page, handle, county) {
   await page.getByLabel('Your county').fill(county.slice(0, 4));
   await page.getByRole('option', { name: county }).click();
   await page.getByRole('radio', { name: /Mathematics/ }).click();
-  // Playing starts at once, with a name and character picked for them. Science keeps them from meeting anyone yet.
+  // Playing starts at once, with a name and character picked for them.
   await page.getByRole('radio', { name: /Science/ }).click();
   await page.getByRole('button', { name: 'Play a Stranger' }).click();
   await expect(page.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
@@ -69,9 +69,9 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await snap(a, 'home-empty', true);
   await signUp(a, 'MathKing254', 'Nyeri');
   await snap(a, 'join');
+  await signUp(b, 'KisumuBrain', 'Kisumu');
   await enter(a, 'MathKing254');
   await snap(a, 'searching');
-  await signUp(b, 'KisumuBrain', 'Kisumu');
   await enter(b);
 
   await Promise.all([a, b].map((p) => expect(p.locator('#count')).toBeVisible({ timeout: 15000 })));
@@ -369,8 +369,10 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   expect(await p.locator('a[href*="/admin"], .dash-nav :text("Admin")').count()).toBe(0);
   // The dashboard has its own door, and a player's login does not open it.
   await p.goto(`${app.url}/admin`);
-  await expect(p.locator('main')).toContainText('cannot open this page');
-  await p.getByRole('button', { name: 'Use another email' }).click();
+  await p.getByLabel('Email').fill('player@example.com');
+  await p.getByRole('button', { name: 'Send code' }).click();
+  await expect(p.locator('main')).toContainText('You are not an admin');
+  await snap(p, 'admin-refused');
   await p.getByLabel('Email').fill('admin@example.com');
   await snap(p, 'admin-login');
   await p.getByRole('button', { name: 'Send code' }).click();

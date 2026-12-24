@@ -72,6 +72,10 @@ export const endSession = (token) => db.query('delete from private.login_session
 export const isAdmin = async (user) =>
   !!user && !user.anonymous && (user.own === true && config.adminEmails.includes(user.email)) || !!user && !user.anonymous && !!(await one('select 1 from private.admins where auth_user_id = $1', [user.userId]));
 
+// Whether a code for the admin page may be sent to this address.
+export const isAdminEmail = async (email) => config.adminEmails.includes(email)
+  || !!(await one('select 1 from private.admins x join private.accounts a on a.id = x.auth_user_id where a.email = $1', [email]));
+
 export async function checkHuman(token, ip) {
   if (!config.turnstileSecret) return true;
   if (!token) return false;

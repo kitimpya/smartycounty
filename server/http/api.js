@@ -1,5 +1,5 @@
 import { db, one, many, tx, gameConfig } from '../db.js';
-import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, checkHuman, allow } from '../auth.js';
+import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, isAdminEmail, checkHuman, allow } from '../auth.js';
 import { json, fail, readJson } from './kit.js';
 import { countyBoard, playerBoard, streakBoard, home, publicProfile, history, statsFor, clearBoards } from '../rankings.js';
 import { createShare, getShare, SHARE_KINDS } from '../share.js';
@@ -81,6 +81,7 @@ export const routes = {
     if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(email)) fail(400, 'That email address does not look right.');
     if (!config.resendKey) fail(503, 'Logging in by email is not ready yet. You can still play as a guest.');
     if (!allow(`code-ip:${ctx.ip}`, 30, 3600) || !allow(`code:${email}`, 6, 3600)) fail(429, 'Too many codes sent. Wait an hour, then try again.');
+    if (b.admin === true && !(await isAdminEmail(email))) fail(403, 'You are not an admin. This email cannot open the admin page.');
     if (!(await loginCode(email, await newCode(email), b.admin === true ? '/admin' : '/join'))) fail(502, 'The email could not be sent. Check the address, or try again in a minute.');
     return [{ ok: true }];
   },

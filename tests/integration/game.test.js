@@ -306,6 +306,10 @@ describe('security', () => {
   it('opens the admin dashboard only to the emails in ADMIN_EMAILS, and links to it nowhere', async () => {
     expect((await hit('admin/overview', null, await login('boss@example.com'), 'GET')).status).toBe(200);
     expect((await hit('admin/overview', null, await login('nosy@example.com'), 'GET')).status).toBe(404);
+    // The admin page says so, and sends no code, when the email is not an admin's.
+    const sent = paystack.mail.length, no = await hit('login/code', { email: 'nosy@example.com', admin: true });
+    expect([no.status, no.data.error, paystack.mail.length]).toEqual([403, expect.stringContaining('You are not an admin'), sent]);
+    expect((await hit('login/code', { email: 'Second@example.com', admin: true })).status).toBe(200);
     // A Supabase account that claims an admin's email is not enough.
     expect((await hit('admin/overview', null, await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'boss@example.com' }), 'GET')).status).toBe(404);
     for (const p of ['/', '/how-to-play', '/robots.txt', '/llms.txt']) expect(await (await fetch(app.url + p)).text(), p).not.toContain('/admin');

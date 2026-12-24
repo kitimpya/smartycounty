@@ -124,11 +124,8 @@ async function questionForm(q) {
 
 // Nothing on the site links here. People who are not admins only ever see this.
 let box, address = '';
-function door(step = 'email') {
-  const who = state.me?.email;
-  render(box, html`<div class="narrow page"><div class="hem"><div class="inner stack-l"><h1>Admin</h1>${who && step === 'email'
-    ? html`<p>You are logged in as <b>${who}</b>, which cannot open this page.</p><div class="row"><button class="btn primary" data-act="other">Use another email</button><a class="btn" href="/">Go to the home page</a></div>`
-    : step === 'email' ? html`<form class="stack" data-submit="adminEmail" novalidate><div class="field"><label for="admin-email">Email</label><input class="input" id="admin-email" name="email" type="email" autocomplete="email" placeholder="you@example.com"></div><button class="btn primary big">Send code</button></form>`
+function door(step = 'email', problem = '') {
+  render(box, html`<div class="narrow page"><div class="hem"><div class="inner stack-l"><h1>Admin</h1>${step === 'email' ? html`<form class="stack" data-submit="adminEmail" novalidate><div class="field"><label for="admin-email">Email</label><input class="input" id="admin-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value="${problem ? address : ''}" aria-describedby="admin-problem"></div><p id="admin-problem" role="alert" ${problem ? '' : html`hidden`}><b>${problem}</b></p><button class="btn primary big">Send code</button></form>`
       : html`<form class="stack" data-submit="adminCode" novalidate><p>We sent a code to <b>${address}</b>.</p><div class="field"><label for="admin-code">Code from the email</label><input class="input code-box" id="admin-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div><button class="btn primary big">Log in</button><p><button type="button" class="text-link" data-act="other">Use another email</button></p></form>`}</div></div></div>`);
   $('input', box)?.focus();
 }
@@ -148,8 +145,8 @@ export default {
   },
   leave() { clearInterval(timer); turn++; document.removeEventListener('input', onInput); document.removeEventListener('change', onChange); },
   actions: {
-    async other() { if (state.me?.email) { signOut(); await loadMe(true); reconnect(); } door(); },
-    async adminEmail(form) { address = form.email.value.trim(); if (!/^\S+@\S+\.\S+$/.test(address)) { form.email.focus(); return toast('Type your email address.'); } await sendCode(address, true); return door('code'); },
+    other() { door(); },
+    async adminEmail(form) { address = form.email.value.trim(); if (!/^\S+@\S+\.\S+$/.test(address)) { form.email.focus(); return toast('Type your email address.'); } try { await sendCode(address, true); } catch (e) { if (e.status !== 403) throw e; return door('email', e.message); } return door('code'); },
     async adminCode(form) { await useCode(address, form.code.value.trim()); await loadMe(true); reconnect(); await (await import('../main.js')).go('/admin', { replace: true }); },
     async leaveAdmin() { signOut(); await loadMe(true); reconnect(); door(); },
     tab(b) { tab = b.dataset.id; f = {}; markTab(tab); return draw(); },
