@@ -8,6 +8,7 @@ export const CATEGORIES = [
   { id: 'football', name: 'Football', slug: 'football' },
   { id: 'sports', name: 'Sports', slug: 'sports' },
   { id: 'history', name: 'History', slug: 'history' },
+  { id: 'funny', name: 'Just for Laughs', slug: 'just-for-laughs' },
   { id: 'flags', name: 'Flags', slug: 'flags' },
   { id: 'shapes', name: 'Country Shapes', slug: 'country-shapes' },
   { id: 'capitals', name: 'Capitals', slug: 'capitals' },

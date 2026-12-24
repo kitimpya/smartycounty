@@ -28,7 +28,7 @@ export async function createDatabase() {
 // Made-up questions, so the real bank never has to be in the repository.
 function sampleQuestions() {
   const out = [];
-  for (const category of ['general', 'technology', 'science', 'geography', 'football', 'sports', 'history']) for (const difficulty of ['easy', 'medium', 'hard', 'expert']) for (let i = 0; i < 6; i++) {
+  for (const category of ['general', 'technology', 'science', 'geography', 'football', 'sports', 'history', 'funny']) for (const difficulty of ['easy', 'medium', 'hard', 'expert']) for (let i = 0; i < 6; i++) {
     out.push({ category, difficulty, text: `Sample ${category} ${difficulty} question ${i}`, options: ['Right', 'Wrong one', 'Wrong two', 'Wrong three'], correct: 0, explanation: 'Because this is a test.' });
   }
   return out;

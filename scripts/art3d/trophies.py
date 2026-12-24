@@ -62,7 +62,12 @@ def t_flag(m):
 AFRICA = [(-.17, .40), (-.02, .43), (.04, .36), (.16, .36), (.22, .22), (.29, .10), (.42, .11), (.33, -.04), (.22, -.16), (.23, -.26), (.16, -.33), (.09, -.44), (-.01, -.45), (-.05, -.33), (-.09, -.2), (-.06, -.09), (-.13, .0), (-.29, -.01), (-.41, .08), (-.40, .2), (-.31, .32)]
 def t_africa(m): return [prism(AFRICA, .2, m, (0, 0, Z), .035), ball((.17, -.11, Z-.0), .05, LIME()), torus((.17, -.105, Z-.0), .085, .014, INK(), tilt=math.pi/2)]
 def t_pin(m): return [lathe([(.01, .43), (.16, .4), (.27, .28), (.3, .14), (.25, -.02), (.14, -.22), (.01, -.42)], m, at=(0, 0, Z), n=60), disc(.13, .3, WHITE(), (0, -.16, Z+.14)), prism(star(.085), .06, INK(), (0, -.33, Z+.14), .01), torus((0, 0, Z-.41), .2, .02, LIME())]
-SCOPES = {'overall': t_star, 'general': t_bulb, 'math': t_math, 'technology': t_chip, 'science': t_flask, 'geography': t_globe, 'football': t_ball, 'sports': t_watch, 'history': t_temple, 'flags': t_flag, 'shapes': t_africa, 'capitals': t_pin}
+def t_laugh(m):
+    y = lambda x, z, r=.415: -math.sqrt(max(.01, r*r - x*x - z*z))
+    eye = lambda s: tube([(s*.16+dx, y(s*.16+dx, dz), Z+dz, .032) for dx, dz in ((-.085, .06), (-.05, .12), (0, .145), (.05, .12), (.085, .06))], INK(), n=30)
+    mouth = [(-.24, -.02), (.24, -.02), (.21, -.14), (.13, -.23), (0, -.265), (-.13, -.23), (-.21, -.14)]
+    return [ball((0, 0, Z), .42, m, seg=72, rings=50), eye(-1), eye(1), prism(mouth, .2, INK(), (0, -.31, Z), .03), prism([(-.19, -.035), (.19, -.035), (.18, -.09), (-.18, -.09)], .06, WHITE(), (0, -.41, Z), .015), ball((0, -.385, Z-.2), .075, mat('#FF5A6A', .25, coat=1))]
+SCOPES = {'overall': t_star, 'general': t_bulb, 'math': t_math, 'technology': t_chip, 'science': t_flask, 'geography': t_globe, 'football': t_ball, 'sports': t_watch, 'history': t_temple, 'flags': t_flag, 'shapes': t_africa, 'capitals': t_pin, 'funny': t_laugh}
 def leaf(x, z, a, m, s=1): o = ball((x, -.02, z), (.055*s, .03, .13*s), m, rot=(0, a, 0)); return o
 def trophy(scope, tier):
     c, r, pl = TIERS[tier]; m = met(c, r); n = list(TIERS).index(tier); p = mat(pl, .22, coat=1)

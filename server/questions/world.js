@@ -13,7 +13,7 @@ export const SHAPES = {
   known: list('KE UG TZ ET EG NG GH ZA CD MG FR DE IT ES GB NO SE GR TR US CA MX BR AR CL AU TH SA'),
   lesser: list('RW BI SS SD ZM ZW MW MZ AO NA BW TD NE ML CM GA SN GN LR CI TN DZ LY ER PT IE PL RO BG FI IS HU AT CH CZ PE CO EC BO PY UY VE CU PG MN IR IQ YE OM MM VN KH LA BD NP LK'),
 };
-export const worldFile = (kind, code) => `/world/${createHash('sha256').update(`county-battle:${kind}:${code}`).digest('hex').slice(0, 14)}.webp`;
+export const worldFile = (kind, code) => `/world/${createHash('sha256').update(`county-battle:${kind === 'flag' ? 2 : 3}:${kind}:${code}`).digest('hex').slice(0, 14)}.${kind === 'flag' ? 'webp' : 'svg'}`;
 const of = (code) => ({ code, ...countries[code] });
 const NAMES = { CD: 'DR Congo', CG: 'Republic of the Congo', CI: 'Ivory Coast', US: 'United States', GB: 'United Kingdom' };
 const nameOf = (c) => NAMES[c.code] ?? c.name;
