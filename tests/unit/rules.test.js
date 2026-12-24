@@ -37,7 +37,7 @@ const sound = (q) => {
   expect(q.correctIndex).toBeGreaterThanOrEqual(0);
   expect(q.options.every((o) => o !== '' && !/undefined|NaN/.test(o))).toBe(true);
   expect(q.text).not.toMatch(/undefined|NaN/);
-  expect(q.timeLimitMs).toBeGreaterThanOrEqual(15000);
+  expect(q.timeLimitMs).toBeGreaterThanOrEqual(10000);
   expect(q.timeLimitMs).toBeLessThanOrEqual(30000);
 };
 describe('question generators', () => {

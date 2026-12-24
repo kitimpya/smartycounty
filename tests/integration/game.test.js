@@ -68,6 +68,18 @@ describe('ranked matches', () => {
     else expect(r.players.find((p) => p.username === 'Bravo').score).toBe(3); // the first of the four repeats happened to be right, and counted once
   }, 150000);
 
+  it('gives level scores to the faster player', async () => {
+    const [q, s] = await Promise.all([player('QuickOne', 21), player('SlowOne', 22)]);
+    const [r] = await playMatch(db, [q, s], [() => 'right', () => 'right'], async () => {
+      const send = s.send.bind(s); s.send = (m) => (m.t === 'answer' ? setTimeout(send, 700, m) : send(m));
+      q.queue('science'); s.queue('science');
+    });
+    const by = (n) => r.players.find((p) => p.username === n);
+    expect(by('QuickOne')).toMatchObject({ outcome: 'win', score: 15, bonus: 3 });
+    expect(by('SlowOne')).toMatchObject({ outcome: 'loss', score: 15, bonus: 0 });
+    [q, s].forEach((x) => x.ws.close());
+  }, 150000);
+
   it('lets a player take their points back only through moderation', async () => {
     const before = await totals(a);
     await db.query('select private.void_match($1)', [result.matchId]);

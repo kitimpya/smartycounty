@@ -47,7 +47,7 @@ export class Practice extends Match {
     clearTimeout(this.timer); clearTimeout(this.think);
     this.seats.forEach((s) => clearTimeout(s.away));
     const [a, b] = this.seats, gone = abandoned.includes(a.id);
-    const outcome = (s, o) => (gone ? (s === a ? 'loss' : 'win') : s.score > o.score ? 'win' : s.score < o.score ? 'loss' : 'draw');
+    const outcome = (s, o) => (gone ? (s === a ? 'loss' : 'win') : s.score > o.score ? 'win' : s.score < o.score ? 'loss' : !s.score || s.clock === o.clock ? 'draw' : s.clock < o.clock ? 'win' : 'loss');
     this.results = { slugs: {}, list: this.view().map((v, i) => {
       const s = this.seats[i], end = outcome(s, this.other(s)), bonus = { win: POINTS.win, draw: POINTS.draw, loss: 0 }[end];
       return { ...v, role: null, outcome: end, abandoned: gone && s === a, score: s.score, bonus, total: s.score + bonus, correct: s.correct, incorrect: s.wrong || 0, unanswered: s.missed || 0, streak: null, bestStreak: null, nationalRank: null, countyRank: null, achievements: [], trophies: [] };

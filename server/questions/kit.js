@@ -15,7 +15,7 @@ export function shuffle(list) {
 export const sample = (list, n) => shuffle(list).slice(0, n);
 
 // Shuffles the four options and works out where the right one landed.
-export function build({ type, text, answer, wrong, explanation = '', seconds = 15, payload = null, questionId = null, fingerprint }) {
+export function build({ type, text, answer, wrong, explanation = '', seconds = 10, payload = null, questionId = null, fingerprint }) {
   const right = String(answer);
   const seen = new Set([right.toLowerCase()]);
   const others = [];

@@ -33,6 +33,10 @@ const ROUTES = [
 const missing = { title: 'Page not found', render(el) { render(el, html`<div class="narrow page stack"><h1>We could not find that page</h1><p class="muted">The link may be old or mistyped.</p><div><a class="btn primary" href="/">Go to the home page</a></div></div>`); } };
 
 let page = null, turn = 0;
+// A page left open since before an update loads itself again, but never during a match or while something is being filled in.
+const BUILT = /index-([\w-]+)\.js/.exec(import.meta.url)?.[1];
+let stale = false;
+function renew() { stale = false; try { if (sessionStorage.renewed === location.pathname + BUILT) return; sessionStorage.renewed = location.pathname + BUILT; } catch { return; } location.reload(); }
 async function show(first) {
   const mine = ++turn;
   const path = location.pathname.replace(/\/+$/, '') || '/';
@@ -41,6 +45,7 @@ async function show(first) {
     for (const [re, load] of ROUTES) { const m = re.exec(path); if (m) { found = await load(); params = m.groups ?? {}; break; } }
   } catch { if (mine === turn) toast('That page did not load. Check your connection.', { label: 'Try again', run: () => location.reload() }); return; }
   if (mine !== turn) return;
+  if (stale && !first && path !== '/play') return renew();
   if (path !== '/play') music(path === '/admin' ? null : /^\/(me|join|u\/|r\/)/.test(path) ? 'savanna' : 'anthem');
   page?.leave?.();
   page = found;
@@ -142,6 +147,7 @@ document.addEventListener('me', () => {
   render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Log in</span>`);
 });
 listen((m) => {
+  if (m.t === 'hello' && BUILT && m.build && m.build !== BUILT) { stale = true; if (!/^\/(play|admin|c\/|join|me)/.test(location.pathname) && !$('dialog')) renew(); }
   if (m.t === 'matched' && location.pathname !== '/play') go('/play');
   if (m.t === 'friend_here') friendHere(m);
   if (m.t === 'friend_left' || m.t === 'matched') $('#friend-here')?.closest('dialog').close('gone');

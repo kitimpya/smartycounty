@@ -122,6 +122,7 @@ export class Match {
     const q = this.questions[this.index];
     const picks = this.seats.map((s) => {
       const right = s.choice === q.correctIndex;
+      s.clock = (s.clock || 0) + (s.ms ?? q.timeLimitMs);
       if (right) { s.score += POINTS.correct; s.correct++; s.times.push(s.ms); }
       return { choice: s.choice, correct: right, points: right ? POINTS.correct : 0 };
     });

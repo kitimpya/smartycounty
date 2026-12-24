@@ -1,9 +1,13 @@
+import { readFile } from 'node:fs/promises';
 // Every live connection. One connection per player is "theirs"; a new tab takes over from the old one.
 import { WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { verifyToken, profileFor, clientIp, hash, allow } from '../auth.js';
+
+// Changes with every new version of the site, so a page left open knows when it is out of date.
+const BUILD = await readFile(new URL('../../dist/index.html', import.meta.url), 'utf8').then((t) => /index-([\w-]+)\.js/.exec(t)?.[1] ?? null, () => null);
 
 export const players = new Map(); // profile id -> { profile, socket, ... }
 const sockets = new Set();
@@ -55,7 +59,7 @@ function connected(ws, req, ip) {
   ws.id = randomUUID();
   ws.meta = { ip: hash(ip), device: hash(String(req.headers['user-agent'] ?? '')) };
   ws.on('pong', () => { ws.alive = true; });
-  send(ws, { t: 'hello', online: online(), now: Date.now() });
+  send(ws, { t: 'hello', online: online(), now: Date.now(), build: BUILD });
 
   let count = 0, since = Date.now();
   ws.on('message', async (raw) => {

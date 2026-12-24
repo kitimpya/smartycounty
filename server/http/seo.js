@@ -89,7 +89,7 @@ export function llms() {
 - Accounts: optional. Guests get a ready-made name and character, and can register later to keep their scores.
 - Ranked matches are always between real people. When nobody is free, a player can practise against a clearly labelled computer player. Practice is not saved and earns no points.
 - Categories: ${CATEGORIES.map((c) => c.name).join(', ')}.
-- Points: 3 for each correct answer, 3 more for winning, 1 each for a draw. The most in one match is 18. Points are never taken away for a wrong answer, and answering faster does not earn more.
+- Points: 3 for each correct answer, 3 more for winning, 1 each for a draw. The most in one match is 18. Points are never taken away for a wrong answer, and answering faster does not earn more points. If points are level, the player who used less time wins.
 - Matches against strangers are ranked. Matches with a friend, through a shared link, are for fun and do not change points.
 - "Smartest county" describes the quiz leaderboard. It is not a measure of intelligence or of school results, and points have no cash value.
 

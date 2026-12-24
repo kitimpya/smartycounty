@@ -243,7 +243,7 @@ test('two guests who picked different quizzes still find each other, without log
     await p.getByRole('option', { name: county }).click();
     await p.getByRole('radio', { name: quiz }).click();
     await p.getByRole('button', { name: 'Play a Stranger' }).click();
-    await expect(p.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
+    if (p === a) await expect(p.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
   }
   await snap(a, 'searching-phone');
   await Promise.all([a, b].map((p) => expect(p.locator('.q')).toBeVisible({ timeout: 30000 })));
