@@ -8,11 +8,15 @@ beforeAll(async () => {
   db = made.db;
   auth = await startAuth(db, 4101);
   paystack = await startPaystack(4102);
-  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: paystack.url } });
+  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: paystack.url, ADMIN_EMAILS: 'boss@example.com, second@example.com' } });
 });
 afterAll(async () => { await app?.stop(); auth?.close(); paystack?.close(); await db?.end(); });
 
 const player = (name, countyId, o) => makePlayer(app, auth, { name, countyId, ...o });
+// Logs in with the code from the email, the way a person would. The time in the address keeps each test under the hourly limit.
+const mailed = (email) => /(\d{6}) is your/.exec(paystack.mail.filter((m) => m.to[0] === email).at(-1).subject)[1];
+const hit = async (path, body, key, method = 'POST') => { const r = await fetch(`${app.url}/api/${path}`, { method, headers: { ...(key && { authorization: `Bearer ${key}` }), ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
+const login = async (email) => { await hit('login/code', { email }); return (await hit('login', { email, code: mailed(email.toLowerCase()) })).data.key; };
 const totals = async (p) => (await db.query('select * from player_statistics where profile_id = $1', [p.profileId])).rows[0];
 const county = async (id) => (await db.query('select * from county_statistics where county_id = $1', [id])).rows[0];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -223,7 +227,7 @@ describe('security', () => {
     await pause(200);
     const mail = paystack.mail.filter((x) => x.to[0] === 'rafiki@example.com');
     expect(mail).toHaveLength(1);
-    expect(mail[0]).toMatchObject({ from: 'County Battle <hello@countybattle.co.ke>', subject: 'Asante for your donation' });
+    expect(mail[0]).toMatchObject({ from: 'County Battle <notifications@countybattle.co.ke>', subject: 'Asante for your donation' });
     expect((await send('donate/confirm', { reference: `cd-${'0'.repeat(24)}` })).status).toBe(404);
   });
   it('sends one welcome email when a guest registers', async () => {
@@ -241,17 +245,49 @@ describe('security', () => {
     expect((await call('me', 'g.short')).status).toBe(401);
     expect((await db.query('select key_hash from private.guest_keys where profile_id = $1', [made.id])).rows[0].key_hash).not.toContain(key.slice(2));
     await call('me/claim', key, 'POST', { email: 'Mgeni@Example.com' });
-    // Somebody else's email does not open it.
-    const other = await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'other@example.com' });
-    expect((await call('me', other)).data.profile).toBe(null);
-    const uid = await auth.newUser(), mine = await auth.sign(uid, { is_anonymous: false, email: 'mgeni@example.com' });
-    expect((await call('me', mine)).data).toMatchObject({ anonymous: false, profile: { username: made.username, banner: 'lake' } });
+    // Somebody else's email does not open it, and neither does a Supabase token that names the right one.
+    expect((await call('me', await login('other@example.com'))).data.profile).toBe(null);
+    expect((await call('me', await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'mgeni@example.com' }))).data.profile).toBe(null);
+    const mine = await login('Mgeni@Example.com');
+    expect((await call('me', mine)).data).toMatchObject({ anonymous: false, email: 'mgeni@example.com', profile: { username: made.username, banner: 'lake' } });
     expect((await call('me', key)).data.profile).toBe(null); // the guest key stops working
+    // A second phone gets the same profile, and logging out ends only that one.
+    const second = await login('mgeni@example.com');
+    await call('logout', second, 'POST', {});
+    expect((await call('me', second)).status).toBe(401);
+    expect((await call('me', mine)).data.profile.username).toBe(made.username);
     // An old request is not honoured.
     const { data: late } = await call('profile', key, 'POST', { countyId: 9 });
     await call('me/claim', key, 'POST', { email: 'late@example.com' });
     await db.query("update private.email_claims set expires_at = now() - interval '1 minute' where profile_id = $1", [late.id]);
-    expect((await call('me', await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'late@example.com' }))).data.profile).toBe(null);
+    expect((await call('me', await login('late@example.com'))).data.profile).toBe(null);
+  });
+  it('makes login codes hard to guess', async () => {
+    const email = 'siri@example.com';
+    expect((await hit('login/code', { email: 'not an email' })).status).toBe(400);
+    await hit('login/code', { email });
+    const code = mailed(email), wrong = code === '111111' ? '222222' : '111111';
+    expect(JSON.stringify((await db.query('select * from private.login_codes where email = $1', [email])).rows)).not.toContain(code);
+    for (let i = 0; i < 5; i++) expect((await hit('login', { email, code: wrong })).status).toBe(403);
+    expect((await hit('login', { email, code })).status).toBe(403); // five wrong tries use the code up
+    await hit('login/code', { email });
+    const next = mailed(email);
+    await db.query("update private.login_codes set expires_at = now() - interval '1 second' where email = $1", [email]);
+    expect((await hit('login', { email, code: next })).status).toBe(403);
+    await hit('login/code', { email });
+    const last = mailed(email);
+    expect((await hit('login', { email, code: last })).data.key).toMatch(/^a\./);
+    expect((await hit('login', { email, code: last })).status).toBe(403); // each code works once
+    for (let i = 0; i < 3; i++) await hit('login/code', { email });
+    expect((await hit('login/code', { email })).status).toBe(429);
+    expect(paystack.mail.at(-1)).toMatchObject({ reply_to: 'notifications@countybattle.co.ke' });
+  });
+  it('opens the admin dashboard only to the emails in ADMIN_EMAILS, and links to it nowhere', async () => {
+    expect((await hit('admin/overview', null, await login('boss@example.com'), 'GET')).status).toBe(200);
+    expect((await hit('admin/overview', null, await login('nosy@example.com'), 'GET')).status).toBe(404);
+    // A Supabase account that claims an admin's email is not enough.
+    expect((await hit('admin/overview', null, await auth.sign(await auth.newUser(), { is_anonymous: false, email: 'boss@example.com' }), 'GET')).status).toBe(404);
+    for (const p of ['/', '/how-to-play', '/robots.txt', '/llms.txt']) expect(await (await fetch(app.url + p)).text(), p).not.toContain('/admin');
   });
   it('matches people from different quizzes once one of them has waited', async () => {
     const [x, y] = await Promise.all([player('WideOne', 11), player('WideTwo', 12)]);
@@ -387,7 +423,7 @@ describe('admin and accounts', () => {
     const before = (await county(8)).points;
     const r = await fetch(`${app.url}/api/me`, { method: 'DELETE', headers: { authorization: `Bearer ${await auth.sign(id)}` } });
     expect(r.status).toBe(200);
-    expect((await db.query('select 1 from auth.users where id = $1', [id])).rowCount).toBe(0);
+    expect((await db.query('select 1 from profiles where auth_user_id = $1', [id])).rowCount).toBe(0);
     expect((await fetch(`${app.url}/api/player/Winner`)).status).toBe(404);
     expect((await county(8)).points).toBe(before);
   });

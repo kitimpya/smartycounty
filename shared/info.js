@@ -1,5 +1,8 @@
 // The words of the plain pages. The server puts them in the page, so they are readable before any script runs.
 import { html } from './html.js';
+import { CONTACT_EMAIL } from './site.js';
+
+const contact = html`<h2>Contact us</h2><p>Write to <a class="text-link" href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.</p>`;
 
 export const UPDATED = '2026-12-24'; // change this with the date shown on the pages
 const page = (title, body) => ({ title, body });
@@ -13,15 +16,15 @@ export const howTo = page('How to play', html`<p class="muted">A match takes abo
 <h2>Accounts and links</h2><p>Make a player profile with your email to keep your scores on any phone or computer. We email you a code, so there is no password. You can choose a picture and a banner, and add friends to see their points, wins and streaks. You can add your social media pages, which show as Follow me icons, and your own website for a one-time Ksh 149.</p>
 <h2>If someone disconnects</h2><p>The match waits 15 seconds for them to come back. If they do not, the player who stayed wins and keeps their answer points plus the winning bonus. The player who left keeps the points for questions they finished. If someone leaves before the first question is finished, the match does not count.</p><p>Leaving several matches in an hour stops you playing for a while.</p>
 <h2>Ranked and friendly matches</h2><p>Matches against strangers are ranked. Friend challenges and rematches are friendly: they are just for fun and do not change points, streaks or leaderboards. There is a daily limit on ranked matches, and on how often you can meet the same player.</p>
-<p><a class="btn primary" href="/">Play a match</a></p>`);
+${contact}<p><a class="btn primary" href="/">Play a match</a></p>`);
 
 export const privacy = page('Privacy policy', html`<p class="muted">Last updated 24 December 2026.</p>
 <h2>What we store</h2><ul><li>Your username, county, character, banner, and any social media links you add.</li><li>The friends you add. Only you can see that list, and nobody is told you added them.</li><li>Your matches, answers, points, streaks and achievements.</li><li>Your email address, only if you make a profile with it.</li><li>If you donate or buy a website link: the payment reference, amount, date and method. Paystack handles your card or phone details, and we never see them.</li><li>A scrambled code made from your IP address and browser type each time you connect. We cannot turn it back into your address. It is deleted after 30 days.</li></ul>
 <h2>Why</h2><p>We use this to run matches, show leaderboards, let you recover your profile and stop cheating. We do not sell it.</p>
 <h2>What other people can see</h2><p>Your username, county, results and rankings are public. Social media links and a website show on your profile once you add them. You can hide or remove them. Search engines are asked not to list your profile unless you allow it. Your email is never shown.</p>
-<h2>Who helps us run the site</h2><p>Supabase stores our database and handles sign-in. Google Analytics, through Google Tag Manager, counts visits and shows us which pages people use. Cloudflare may check that new players are human. Paystack takes payments. Resend delivers our emails. When you share a result, the app you share it to has its own privacy policy.</p>
+<h2>Who helps us run the site</h2><p>Supabase stores our database. Google Analytics, through Google Tag Manager, counts visits and shows us which pages people use. Cloudflare may check that new players are human. Paystack takes payments. Resend delivers our emails, including login codes, and receives the ones you send us. When you share a result, the app you share it to has its own privacy policy.</p>
 <h2>On your device</h2><p>If you play as a guest, a random key in your browser is what makes the profile yours, so clearing your browser data loses it. We also keep your session, chosen county, category and theme in your browser's storage. Google Analytics sets its own cookies to count visitors. You can block them in your browser and the game still works.</p>
-<h2>Your choices</h2><p>Under <a class="text-link" href="/me">your dashboard</a> you can hide your links or delete your account. Deleting removes your username, link, email and shared results straight away. The points you earned stay in your county's total without your name. Under Kenya's Data Protection Act you can also ask to see or correct your data, and you can complain to the Office of the Data Protection Commissioner.</p>`);
+<h2>Your choices</h2><p>Under <a class="text-link" href="/me">your dashboard</a> you can hide your links or delete your account. Deleting removes your username, link, email and shared results straight away. The points you earned stay in your county's total without your name. Under Kenya's Data Protection Act you can also ask to see or correct your data, and you can complain to the Office of the Data Protection Commissioner.</p>${contact}`);
 
 export const terms = page('Terms of use', html`<p class="muted">Last updated 24 December 2026.</p>
 <h2>Play fair</h2><ul><li>Answer for yourself. Do not use bots, scripts or other tools to answer.</li><li>Use one profile. Do not arrange results with another player.</li><li>Only add social media pages and websites that belong to you.</li><li>No links to adult, gambling, hateful or harmful pages.</li><li>Do not use an offensive name or pretend to be someone else.</li></ul>
@@ -30,4 +33,4 @@ export const terms = page('Terms of use', html`<p class="muted">Last updated 24 
 <h2>Donations</h2><p>Donations are gifts that help run the site. They do not buy points, trophies or any advantage, and County Battle is not a registered charity. If you donated the wrong amount by mistake, contact us within 7 days.</p>
 <h2>Website links</h2><p>A website link costs Ksh 149, paid once, and stays while your account is open and follows these rules. If we remove a link because it breaks the rules, the fee is not returned. If you were charged and the link did not appear, contact us and we will fix it.</p>
 <h2>No prizes</h2><p>Points and rankings are for fun. They have no cash value. "Smartest county" describes a quiz leaderboard and nothing more.</p>
-<h2>The service</h2><p>County Battle is free to play and provided as it is. We may change it, pause it or fix scores that were recorded wrongly.</p>`);
+<h2>The service</h2><p>County Battle is free to play and provided as it is. We may change it, pause it or fix scores that were recorded wrongly.</p>${contact}`);

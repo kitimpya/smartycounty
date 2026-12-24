@@ -1,16 +1,19 @@
 // Two separate browsers find each other and play a whole match, the way two strangers would.
 import { test, expect, devices } from '@playwright/test';
-import { createDatabase, startAuth, startServer } from '../helpers/harness.js';
+import { createDatabase, startAuth, startServer, startPaystack } from '../helpers/harness.js';
 
-let db, auth, app;
+let db, auth, app, post;
 const shots = process.env.SHOTS;
 test.beforeAll(async () => {
   const made = await createDatabase();
   db = made.db;
   auth = await startAuth(db, 4201);
-  app = await startServer({ port: 4200, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_x' } });
+  post = await startPaystack(4202);
+  app = await startServer({ port: 4200, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: post.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: post.url, ADMIN_EMAILS: 'admin@example.com' } });
 });
-test.afterAll(async () => { await app?.stop(); auth?.close(); await db?.end(); });
+test.afterAll(async () => { await app?.stop(); auth?.close(); post?.close(); await db?.end(); });
+const codeFor = (email) => /(\d{6}) is your/.exec(post.mail.filter((m) => m.to[0] === email).at(-1).subject)[1];
+const latest = async (email) => { await expect.poll(() => post.mail.filter((m) => m.to[0] === email).length).toBeGreaterThan(0); await new Promise((r) => setTimeout(r, 400)); return codeFor(email); };
 const snap = (page, name, fullPage) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage });
 
 async function visitor(browser, options) {
@@ -41,11 +44,11 @@ async function enter(page, login) {
   await page.getByRole('button', { name: 'Make my profile' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   if (login) {
-    await page.getByLabel('Code from the email').fill('000000');
-    await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page.locator('#toasts')).toContainText('wrong or too old');
-    await page.getByLabel('Code from the email').fill('123456');
-    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.getByLabel('Code from the email').fill('00000x');
+    await page.locator('form').getByRole('button', { name: 'Log in' }).click();
+    await expect(page.locator('#toasts')).toContainText('whole code');
+    await page.getByLabel('Code from the email').fill(await latest(`${login.toLowerCase()}@example.com`));
+    await page.locator('form').getByRole('button', { name: 'Log in' }).click();
     await expect(page.locator('.dash-me')).toContainText(login);
     await expect(page.locator('.dash-banner')).toHaveClass(/banner-kitenge/);
     await page.goto(app.url);
@@ -258,11 +261,13 @@ test('music and game sounds can be muted apart and together, and stay that way',
 
 test('My Stats and the admin dashboard work', async ({ browser }) => {
   const p = await visitor(browser, { viewport: { width: 1280, height: 900 } });
-  const { rows: [u] } = await db.query("select auth_user_id as id from profiles where username = 'MathKing254'");
-  await db.query("update auth.users set is_anonymous = false, email = 'admin@example.com' where id = $1", [u.id]);
-  await db.query('insert into private.admins values ($1)', [u.id]);
-  const access = await auth.sign(u.id, { is_anonymous: false, email: 'admin@example.com' });
-  await p.addInitScript((t) => localStorage.setItem('sc.session', JSON.stringify({ access: t, refresh: 'x', until: Date.now() + 3e6 })), access);
+  // MathKing254 logs in on another computer. Any code from the email works for them there too.
+  await p.goto(`${app.url}/join`);
+  await p.locator('#email').fill('mathking254@example.com');
+  await p.getByRole('button', { name: 'Send code' }).click();
+  await p.getByLabel('Code from the email').fill(await latest('mathking254@example.com'));
+  await p.locator('form').getByRole('button', { name: 'Log in' }).click();
+  await expect(p.locator('.dash-me')).toContainText('MathKing254');
   await p.goto(`${app.url}/me`);
   await expect(p.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await expect(p.locator('.stat.main .stat-value')).toContainText('15');
@@ -310,6 +315,7 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
     const { rows: [r] } = await db.query("select slug from shareable_results where kind = 'match' and data->>'outcome' = 'win' limit 1");
     fs.writeFileSync(`${shots}/preview.png`, Buffer.from(await (await fetch(`${app.url}/og/${r.slug}.png`)).arrayBuffer()));
   }
+  const access = await p.evaluate(() => JSON.parse(localStorage.getItem('sc.account')));
   const cheat = await p.evaluate(async (t) => (await fetch('/api/me', { method: 'PATCH', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ showcase: ['trophy/overall-champion'] }) })).status, access);
   expect(cheat).toBe(403);
   await p.goto(`${app.url}/u/MathKing254`);
@@ -326,7 +332,16 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   await snap(p, 'profile', true);
   await p.goto(`${app.url}/me`);
   await snap(p, 'me', true);
-  await p.locator('.dash-nav').getByRole('button', { name: 'Admin' }).click();
+  expect(await p.locator('a[href*="/admin"], .dash-nav :text("Admin")').count()).toBe(0);
+  // The dashboard has its own door, and a player's login does not open it.
+  await p.goto(`${app.url}/admin`);
+  await expect(p.locator('main')).toContainText('cannot open this page');
+  await p.getByRole('button', { name: 'Use another email' }).click();
+  await p.getByLabel('Email').fill('admin@example.com');
+  await snap(p, 'admin-login');
+  await p.getByRole('button', { name: 'Send code' }).click();
+  await p.getByLabel('Code from the email').fill(await latest('admin@example.com'));
+  await p.locator('form').getByRole('button', { name: 'Log in' }).click();
   await expect(p.getByRole('heading', { name: 'Overview' })).toBeVisible();
   for (const tab of ['Questions', 'Generated questions', 'Reports and appeals', 'Players', 'Matches', 'Payments', 'Settings', 'Audit log', 'Overview']) {
     await open(tab === 'Questions' ? /^Questions/ : tab);

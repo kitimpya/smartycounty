@@ -1,15 +1,21 @@
 import { createRemoteJWKSet, jwtVerify, decodeProtectedHeader } from 'jose';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
-import { one, tx } from './db.js';
+import { db, one, tx } from './db.js';
 
 const jwks = createRemoteJWKSet(new URL(`${config.supabaseUrl}/auth/v1/.well-known/jwks.json`));
 
 // Guests hold a long random key made by their own browser. We only ever store its fingerprint.
-const GUEST = /^g\.[A-Za-z0-9_-]{43}$/;
-// Checks a guest key or a Supabase access token. Returns { userId, guestKey, email, anonymous } or null.
+const GUEST = /^g\.[A-Za-z0-9_-]{43}$/, SESSION = /^a\.[A-Za-z0-9_-]{43}$/, STAY = "interval '90 days'";
+const fingerprint = (text) => createHash('sha256').update(text).digest('hex');
+// Checks a guest key, one of our own login keys, or a Supabase access token. Returns { userId, guestKey, email, anonymous } or null.
 export async function verifyToken(token) {
-  if (typeof token === 'string' && GUEST.test(token)) return { userId: null, guestKey: createHash('sha256').update(token).digest('hex'), email: null, anonymous: true };
+  if (typeof token === 'string' && GUEST.test(token)) return { userId: null, guestKey: fingerprint(token), email: null, anonymous: true };
+  if (typeof token === 'string' && SESSION.test(token)) {
+    const s = await one('select a.id, a.email, s.expires_at from private.login_sessions s join private.accounts a on a.id = s.account_id where s.token_hash = $1 and s.expires_at > now()', [fingerprint(token)]);
+    if (s && s.expires_at - Date.now() < 60 * 86400000) db.query(`update private.login_sessions set expires_at = now() + ${STAY} where token_hash = $1`, [fingerprint(token)]).catch(() => {});
+    return s && { userId: s.id, email: s.email, anonymous: false, own: true };
+  }
   if (typeof token !== 'string' || token.length < 20 || token.length > 5000) return null;
   try {
     if (decodeProtectedHeader(token).alg?.startsWith('HS')) return await askSupabase(token);
@@ -41,8 +47,30 @@ export const claimGuest = (user) => tx(async (c) => {
   return p;
 });
 
+// Email login. A six-digit code is good for ten minutes and five tries.
+const codeHash = (email, code) => createHmac('sha256', fingerprint(email)).update(code).digest('hex');
+export async function newCode(email) {
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  await db.query("insert into private.login_codes (email, code_hash, expires_at) values ($1,$2, now() + interval '10 minutes') on conflict (email) do update set code_hash = $2, tries = 0, expires_at = now() + interval '10 minutes'", [email, codeHash(email, code)]);
+  return code;
+}
+// Gives back a login key for the browser, or null if the code is wrong, old or used up.
+export async function useCode(email, code) {
+  const row = await one('update private.login_codes set tries = tries + 1 where email = $1 and expires_at > now() and tries < 5 returning code_hash', [email]);
+  if (!row || !timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(codeHash(email, code)))) return null;
+  const token = `a.${randomBytes(32).toString('base64url')}`;
+  return tx(async (c) => {
+    if (!(await c.query('delete from private.login_codes where email = $1 returning 1', [email])).rowCount) return null;
+    const { rows: [a] } = await c.query('insert into private.accounts (email) values ($1) on conflict (email) do update set email = $1 returning id', [email]);
+    await c.query(`insert into private.login_sessions (token_hash, account_id, expires_at) values ($1,$2, now() + ${STAY})`, [fingerprint(token), a.id]);
+    return token;
+  });
+}
+export const endSession = (token) => db.query('delete from private.login_sessions where token_hash = $1', [fingerprint(String(token))]);
+
+// Admins are the emails in ADMIN_EMAILS, once they log in with a code from their own inbox.
 export const isAdmin = async (user) =>
-  !!user && !user.anonymous && !!(await one('select 1 from private.admins where auth_user_id = $1', [user.userId]));
+  !!user && !user.anonymous && (user.own === true && config.adminEmails.includes(user.email)) || !!user && !user.anonymous && !!(await one('select 1 from private.admins where auth_user_id = $1', [user.userId]));
 
 export async function checkHuman(token, ip) {
   if (!config.turnstileSecret) return true;

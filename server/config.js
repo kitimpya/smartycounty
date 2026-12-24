@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { SITE_URL } from '../shared/site.js';
+import { CONTACT_EMAIL, SITE_URL } from '../shared/site.js';
 
 const env = process.env;
 if (env.NODE_ENV !== 'production') { try { process.loadEnvFile?.(); } catch { /* no .env file */ } }
 
 // Forgives values pasted with spaces or quote marks around them.
-for (const k of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PUBLIC_URL', 'PAYSTACK_SECRET_KEY', 'RESEND_API_KEY', 'MAIL_FROM', 'HASH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) if (env[k]) env[k] = env[k].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+for (const k of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'PUBLIC_URL', 'PAYSTACK_SECRET_KEY', 'RESEND_API_KEY', 'MAIL_FROM', 'ADMIN_EMAILS', 'HASH_SECRET', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']) if (env[k]) env[k] = env[k].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
 const missing = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'].filter((k) => !env[k]);
 if (missing.length) { console.error(`Add ${missing.length > 1 ? 'these environment variables' : 'this environment variable'}, then deploy again: ${missing.join(', ')}. The README says where to find each one.`); process.exit(1); }
 const need = (key) => env[key];
@@ -42,7 +42,9 @@ export const config = {
   // Resend sends the welcome email and receipts. The address must belong to a domain verified in Resend.
   resendKey: env.RESEND_API_KEY || '',
   resendUrl: url('RESEND_API_URL', 'https://api.resend.com'),
-  mailFrom: env.MAIL_FROM || 'County Battle <hello@countybattle.co.ke>',
+  mailFrom: env.MAIL_FROM || `County Battle <${CONTACT_EMAIL}>`,
+  // Who may open /admin, separated by commas. They log in there with a code sent to that email.
+  adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   // Google Tag Manager. Set GTM_ID to nothing to switch analytics off. It never runs on a test address.
   gtmId: env.GTM_ID ?? 'GTM-W86T78QV',
   // Turns IP addresses into codes that cannot be read back. Set it, or the codes change on every restart.
@@ -55,6 +57,7 @@ if (config.production) {
   if (/localhost|127\.0\.0\.1/.test(config.publicUrl)) console.warn('PUBLIC_URL points at localhost. Share links and live play will use the wrong address.');
   if (!config.turnstileSecret) console.warn('Turnstile keys are not set. New profiles are created without a human check.');
   if (!config.paystackSecret) console.warn('PAYSTACK_SECRET_KEY is not set. Donations and website links are closed.');
-  if (!config.resendKey) console.warn('RESEND_API_KEY is not set. Welcome emails and receipts are not sent.');
+  if (!config.resendKey) console.warn('RESEND_API_KEY is not set. Nobody can log in with an email, and receipts are not sent.');
+  if (!config.adminEmails.length) console.warn('ADMIN_EMAILS is not set. Nobody can open /admin.');
   if (!env.HASH_SECRET) console.warn('HASH_SECRET is not set. Duplicate-account checks reset on every restart.');
 }

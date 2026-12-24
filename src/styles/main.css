@@ -224,6 +224,9 @@ tr.top td:first-child { color: var(--gold); font-weight: 800; } tr.me td { backg
 .friends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .friends .who { flex-wrap: nowrap; gap: 12px; } .friends .who > div { min-width: 0; flex: 1; } .friends a { text-decoration: none; overflow-wrap: anywhere; } .friends small { display: block; color: var(--muted); } .friends dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0; } .friends dt { color: var(--muted); font-size: .84rem; } .friends dd { margin: 0; font-weight: 800; font-size: 1.15rem; }
 @media (max-width: 680px) { .banners { grid-template-columns: repeat(2, minmax(0, 1fr)); } .friends { grid-template-columns: minmax(0, 1fr); } .banner + .under-banner { margin-top: -74px; } .under-banner .who > div { padding-top: 0; } .profile-card > div:last-child { width: 100%; } .meet .figure { height: 126px; } }
 
+.with-flag { display: inline-flex; align-items: center; gap: 8px; } b.with-flag { font-weight: inherit; } .flag { flex: none; width: 27px; height: 18px; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); } .flag.big { width: clamp(120px, 26vw, 190px); height: auto; border-radius: 10px; object-fit: contain; }
+.county-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; }
+
 /* ---- Brand page ---- */
 .brand > h2:not(.sr) { margin: 44px 0 6px; } .brand > p { margin: 14px 0; }
 .logo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 18px; margin: 28px 0 22px; } .logo-grid h3 { margin: 14px 0 2px; } .logo-grid .row { margin-top: 12px; }

@@ -15,7 +15,7 @@ export function loadMe(force) {
   state.loaded ??= (async () => {
     state.me = null;
     if (hasSession()) {
-      try { state.me = await api('me'); } catch (e) { if (e.status !== 401) { state.loaded = null; throw e; } }
+      try { state.me = await api('me'); } catch (e) { if (e.status === 401 && store.get('account')) { store.set('account', null); return loadMe(true); } if (e.status !== 401) { state.loaded = null; throw e; } }
       if (state.me?.profile) prefs.county = state.me.profile.countyId;
     }
     document.dispatchEvent(new Event('me'));

@@ -4,7 +4,7 @@ import { state, prefs, loadMe } from '../lib/state.js';
 import { copy } from '../lib/share.js';
 import { labelCells } from '../lib/dash.js';
 import { tiles, overall, categoryTable, badges, cabinet, historyTable, verified } from '../lib/profile.js';
-import { figure, roleBadge } from '../lib/art.js';
+import { figure, flag, roleBadge } from '../lib/art.js';
 import { ensurePlayer } from '../lib/guest.js';
 import { followRow, followButton, followDialog } from '../lib/follow.js';
 import { shelf } from '../lib/wardrobe.js';
@@ -22,7 +22,7 @@ export default {
     document.title = `${p.username} from ${p.county} | County Battle`;
     const mine = state.me?.profile?.username === p.username;
     friend = !mine && state.me?.profile ? (await api(`friends/${encodeURIComponent(p.username)}`).catch(() => ({}))).friend ?? false : false;
-    render(el, html`<div class="wrap page stack-l"><div class="banner ${bannerOf(p.banner)}"></div><div class="row between under-banner"><div class="who">${figure(p.avatar, 150)}<div><h1 style="overflow-wrap:anywhere">${p.username}</h1><p class="row" style="margin-top:8px"><a class="text-link" href="/county/${p.countySlug}">${p.county}</a> ${verified(p.verified)} ${p.online ? html`<span class="tag good">Online now</span>` : ''}</p>
+    render(el, html`<div class="wrap page stack-l"><div class="banner ${bannerOf(p.banner)}"></div><div class="row between under-banner"><div class="who">${figure(p.avatar, 150)}<div><h1 style="overflow-wrap:anywhere">${p.username}</h1><p class="row" style="margin-top:8px"><a class="text-link with-flag" href="/county/${p.countySlug}">${flag(p.county)}${p.county}</a> ${verified(p.verified)} ${p.online ? html`<span class="tag good">Online now</span>` : ''}</p>
         ${followRow(p)}</div>${roleBadge(p.role, 132)}</div>
       <div class="row">${mine ? html`<a class="btn" href="/me">Edit my profile</a>` : html`${followButton(p)}<button class="btn ${p.social.length ? '' : 'primary'}" data-act="challenge">Challenge</button><button class="btn" data-act="friend" aria-pressed="${friend}">${friendText()}</button>`}<button class="btn" data-act="share">Share</button></div></div>
       ${p.showcase.length ? html`<section class="hem"><div class="inner">${shelf(p.showcase, 116)}</div></section>` : ''}

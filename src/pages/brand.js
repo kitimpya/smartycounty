@@ -35,7 +35,7 @@ export default {
         <section class="patch"><h2>Please</h2><ul class="ticks"><li>Leave clear space around the logo, about half the height of the shield.</li><li>Keep the main logo at least 120 pixels or 30 mm wide. If you have less room, use the shield.</li><li>Link to www.countybattle.co.ke when you can.</li></ul>
           <h2>Please do not</h2><ul class="ticks no"><li>Stretch, recolour or redraw the logo.</li><li>Use it as your own logo, or in a way that suggests we run or back your business.</li></ul></section>
       </div>
-      <p>Need something else? <a class="text-link" href="https://x.com/BlaireGedi" target="_blank" rel="noopener">Message Blaire Gedi on X</a>.</p></div>`);
+      <p>Need something else? Write to <a class="text-link" href="mailto:notifications@countybattle.co.ke">notifications@countybattle.co.ke</a>.</p></div>`);
   },
   actions: { copyColour: (b) => copy(b.dataset.hex, `${b.dataset.name} copied: ${b.dataset.hex}`) },
 };

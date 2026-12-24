@@ -119,7 +119,7 @@ export async function renderPage(path) {
     ...Object.entries({ 'og:type': 'website', 'og:site_name': 'County Battle', 'og:locale': 'en_KE', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': 675, 'og:image:alt': page.ogTitle ?? page.title }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
     ...Object.entries({ 'twitter:card': 'summary_large_image', 'twitter:title': page.ogTitle ?? page.title, 'twitter:description': page.description, 'twitter:image': image }).map(([k, v]) => `<meta name="${k}" content="${esc(v)}">`),
     page.noindex ? '' : `<script type="application/ld+json">${JSON.stringify(graph(page.canonical ?? path, page)).replace(/</g, '\\u003c')}</script>`,
-    `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl, pay: !!config.paystackSecret })}</script>`,
+    `<script type="application/json" id="cfg">${JSON.stringify({ turnstile: config.turnstileSiteKey, url: config.publicUrl, pay: !!config.paystackSecret })}</script>`,
     path === '/' ? `<script type="application/json" id="boot">${JSON.stringify(await home()).replace(/</g, '\\u003c')}</script>` : '',
     '<meta name="google-site-verification" content="9NLwsJqIe8cWYdioQ0BNyyqeawU3xG2feqXT98BeG8g">',
     config.gtmId && path !== '/admin' ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${config.gtmId}"></script>\n    <script>${GTAG}</script>` : '',

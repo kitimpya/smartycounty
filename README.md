@@ -8,13 +8,9 @@ One Node.js server does everything: it serves the website, runs the matches over
 
 You need the Supabase project and somewhere that runs Docker or Node 22 continuously (HCode, Render, Railway, Fly.io or a VPS). Vercel and Cloudflare Pages alone will not work, because matches need a server that stays running.
 
-1. **Paste the email template.** Supabase > Authentication > Email Templates: put `supabase/email-templates/link.html` into *Confirm signup* and *Magic Link*, so the login code shows in the email. Guests need no setting.
-2. **Raise the email limit.** Supabase > Authentication > Rate Limits > *Emails*. The default is very low until your own SMTP is connected.
-3. **Set your address.** Supabase > Authentication > URL Configuration. Put your website address in *Site URL* and add `https://your-domain/me` to *Redirect URLs*. Email sign-in links need this.
-4. **Send sign-in emails through Resend.** Supabase > Authentication > Emails > SMTP Settings. Host `smtp.resend.com`, port `465`, username `resend`, password a Resend API key, sender `hello@countybattle.co.ke`. Supabase's own sender only allows a few emails an hour. Paste `supabase/email-templates/link.html` into the *Magic Link*, *Confirm signup* and *Change Email Address* templates.
-5. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
-6. **Set the environment variables** below.
-7. **Run one copy only.** The matchmaking queue and live matches are held in memory, so two copies would be two separate games.
+1. **Deploy this repository** with the included `Dockerfile`. The server listens on `PORT` (3000 by default) and answers health checks at `/healthz`.
+2. **Set the environment variables** below.
+3. **Run one copy only.** The matchmaking queue and live matches are held in memory, so two copies would be two separate games.
 
 | Variable | Needed | What it is |
 |---|---|---|
@@ -22,7 +18,8 @@ You need the Supabase project and somewhere that runs Docker or Node 22 continuo
 | `SUPABASE_URL` | Yes | `https://hiveghvmqjwznxuenuic.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | See `.env.example`. Safe to publish. |
 | `PAYSTACK_SECRET_KEY` | For donations and website links | From Paystack > Settings > API Keys. Set the webhook there to `https://www.countybattle.co.ke/api/paystack/webhook`. Without the key, the option is hidden. |
-| `RESEND_API_KEY` | For emails | Resend > API Keys, *Sending access* only. Sends the welcome email, donation thanks and receipts from `hello@countybattle.co.ke`. |
+| `RESEND_API_KEY` | For login and emails | Resend > API Keys, *Sending access* only. Sends login codes, the welcome email, donation thanks and receipts from `notifications@countybattle.co.ke`. Replies arrive in Resend, under Receiving. |
+| `ADMIN_EMAILS` | For `/admin` | Emails that may open the admin dashboard, separated by commas. |
 | `PUBLIC_URL` | Yes | The address people type, such as `https://www.countybattle.co.ke`. Live play fails if it is wrong. |
 | `HASH_SECRET` | Yes | Any long random text. Scrambles IP addresses. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Before launch | Free human check from Cloudflare. Without them, scripts can create profiles. |
@@ -32,13 +29,7 @@ You need the Supabase project and somewhere that runs Docker or Node 22 continuo
 
 ## Make yourself an admin
 
-1. Create a profile on the site, link your email under My Stats, and open the link Supabase sends you.
-2. Run `npm run admin:grant -- you@example.com`, or this in the Supabase SQL editor:
-
-```sql
-insert into private.admins (auth_user_id)
-select id from auth.users where email = 'you@example.com' and not is_anonymous;
-```
+Set `ADMIN_EMAILS` to your email address and deploy. Open `/admin` by typing the address, since nothing on the site links to it, and log in with the code we send you. To give access without a new deploy, let the person log in once, then run `npm run admin:grant -- you@example.com`.
 
 3. Reload My Stats and choose **Admin**.
 
@@ -71,7 +62,11 @@ Download cards use the two backgrounds, green and black, in `public/cards`. Thei
 
 ## Guests and login
 
-Guests need no Supabase setting. Their browser makes a random key, and only its SHA-256 is stored, in `private.guest_keys`. Logging in uses one email code from Supabase Auth, and `/api/me/claim` hands the guest's profile to that email. For the code to show in the email, paste `supabase/email-templates/link.html` into the Confirm signup and Magic Link templates.
+Supabase is only the database. No Supabase Auth setting is needed. A guest's browser makes a random key, and only its SHA-256 is stored, in `private.guest_keys`. Logging in uses a six-digit code sent through Resend (`/api/login/code`, then `/api/login`), and `/api/me/claim` hands the guest's profile to that email. Login keys last 90 days and are also stored only as fingerprints.
+
+## County flags
+
+`public/flags` holds each flag in two sizes. They show on the website only, never on download cards.
 
 ## Brand page
 

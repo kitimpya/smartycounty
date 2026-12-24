@@ -16,8 +16,8 @@ const goodEmail = (v) => /^\S+@\S+\.\S+$/.test(v);
 
 function askCode() {
   render(root, html`<div class="narrow page stack-l"><div class="hem"><form class="inner stack" data-submit="code" novalidate style="text-align:center"><h1>Check your email</h1>
-    <p>We sent a message to <b>${address}</b>. Type the code from it here, or press the button inside it.</p>
-    <div class="field"><label class="sr" for="code">Code from the email</label><input class="input code-box" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000"></div>
+    <p>We sent a message to <b>${address}</b>. Type the six-digit code from it here.</p>
+    <div class="field"><label class="sr" for="code">Code from the email</label><input class="input code-box" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div>
     <button class="btn primary big">Log in</button><p class="help">Nothing there after a minute? Look in spam, or <button type="button" class="text-link" data-act="again">send it again</button>.</p>
     <p><a class="text-link" href="/">Play while you wait</a></p></form></div></div>`);
   scrollTo(0, 0);

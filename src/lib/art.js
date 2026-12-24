@@ -2,6 +2,7 @@ import { html } from './dom.js';
 import { ROLES } from '../../shared/showcase.js';
 import { DEFAULT_LOOK, validLook } from '../../shared/wardrobe.js';
 import { categoryById } from '../../shared/game.js';
+import { COUNTIES } from '../../shared/counties.js';
 
 export const art = (path, alt = '', size = 64, cls = '') => html`<img class="art ${cls}" src="/art/${path}.webp" alt="${alt}" width="${size}" height="${size}" loading="lazy" decoding="async">`;
 const lookOf = (code) => (validLook(code) ? code : DEFAULT_LOOK);
@@ -17,3 +18,7 @@ export function itemName(id) {
   return `${scope === 'overall' ? 'All-round' : categoryById(scope).name} ${tier}`;
 }
 export { ROLES };
+
+// The county's flag, from its name. On the website only: download cards stay free of flags.
+const SLUGS = new Map(COUNTIES.map((c) => [c.name, c.slug]));
+export const flag = (name, big) => (SLUGS.has(name) ? html`<img class="flag ${big ? 'big' : ''}" src="/flags/${SLUGS.get(name)}${big ? '' : '-small'}.webp" alt="${big ? `Flag of ${name} County` : ''}" width="${big ? 165 : 27}" height="${big ? 110 : 18}" loading="lazy" decoding="async">` : '');

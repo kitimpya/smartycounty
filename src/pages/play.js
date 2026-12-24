@@ -6,7 +6,7 @@ import { resultUrl, shareX, shareWhatsApp, cardDialog, makeCard } from '../lib/s
 import { music, play } from '../lib/sound.js';
 import { celebrate } from '../lib/award.js';
 import { ensurePlayer } from '../lib/guest.js';
-import { art, avatar, figure, itemName } from '../lib/art.js';
+import { art, avatar, figure, flag, itemName } from '../lib/art.js';
 import { profileCard } from '../lib/banner.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
 import { KEYS, sudokuGrid } from '../lib/question.js';
@@ -26,7 +26,7 @@ function searching() {
   enter('searching');
   widened = false;
   const since = Date.now();
-  render(el, html`<div class="narrow stage center"><div class="versus finding-pair"><div class="patch">${figure(state.me?.profile?.avatar, 150)}<strong>${state.me?.profile?.username ?? 'You'}</strong><span class="muted">${state.me?.profile?.county ?? ''}</span></div><em>vs</em><div class="patch"><span id="who-next"><img class="art figure mystery" src="/avatar/${randomCharacter()}.webp" alt="" width="150" height="225"></span><strong>Who will it be?</strong><span class="muted num" id="wait">0:00</span></div></div>
+  render(el, html`<div class="narrow stage center"><div class="versus finding-pair"><div class="patch">${figure(state.me?.profile?.avatar, 150)}<strong>${state.me?.profile?.username ?? 'You'}</strong><span class="muted with-flag">${flag(state.me?.profile?.county)}${state.me?.profile?.county ?? ''}</span></div><em>vs</em><div class="patch"><span id="who-next"><img class="art figure mystery" src="/avatar/${randomCharacter()}.webp" alt="" width="150" height="225"></span><strong>Who will it be?</strong><span class="muted num" id="wait">0:00</span></div></div>
     <h1>Finding a Stranger</h1><p class="muted">${categoryById(want.category).name}, ${want.difficulty === 'advanced' ? 'Advanced' : 'Standard'}. You will meet a real player from another county.</p>
     <p class="muted" id="hint"></p>
     <div class="stack"><button class="btn wide" data-act="friend">Play with a friend instead</button><button class="btn wide" data-act="switch">Change category</button><button class="btn wide" data-act="cancel">Cancel</button></div></div>`);
@@ -42,7 +42,7 @@ function searching() {
 const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`);
 function versus(extra) {
   render(el, html`<div class="narrow stage center" style="width:min(760px,100% - 28px)"><p class="muted">${categoryById(match.category).name} ${badge()}</p>
-    <div class="versus"><div class="patch">${figure(me().avatar, 150)}<strong>${me().username}</strong><span class="muted">${me().county}</span></div><em>vs</em><div class="patch">${figure(them().avatar, 150)}<strong>${them().username}</strong><span class="muted">${them().county}</span></div></div>${extra}</div>`);
+    <div class="versus"><div class="patch">${figure(me().avatar, 150)}<strong>${me().username}</strong><span class="muted with-flag">${flag(me().county)}${me().county}</span></div><em>vs</em><div class="patch">${figure(them().avatar, 150)}<strong>${them().username}</strong><span class="muted with-flag">${flag(them().county)}${them().county}</span></div></div>${extra}</div>`);
 }
 function countdown(startAt) {
   enter('countdown');
@@ -54,7 +54,7 @@ function countdown(startAt) {
 }
 
 /* ---- Battle ---- */
-const side = (p, i) => html`<div class="side">${avatar(p.avatar, 48)}<span class="name">${p.username}</span><span class="county">${p.county}</span><div class="score" id="score-${i}">${p.score}</div><div class="state" id="state-${i}"></div></div>`;
+const side = (p, i) => html`<div class="side">${avatar(p.avatar, 48)}<span class="name">${p.username}</span><span class="county with-flag">${flag(p.county)}${p.county}</span><div class="score" id="score-${i}">${p.score}</div><div class="state" id="state-${i}"></div></div>`;
 const pips = () => html`${[0, 1, 2, 3, 4].map((i) => html`<i class="${marks[i] ?? (i === question.index ? 'on' : '')}"></i>`)}`;
 
 function ask(q) {
@@ -129,7 +129,7 @@ function finished() {
   const why = o.abandoned ? `${o.username} left the match.` : r.abandoned ? 'You left the match.' : '';
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
     <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
-    <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted">${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted">${o.county}</span></div></div></div>
+    <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${flag(o.county)}${o.county}</span></div></div></div>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>

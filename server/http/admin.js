@@ -234,7 +234,7 @@ const admin = {
     await change(ctx, 'achievement.change', ctx.p.id, b, (c) => c.query('update achievements set name = $2, description = $3, is_active = $4 where id = $1', [ctx.p.id, name, String(b.description ?? '').slice(0, 200), b.active !== false]));
     return { ok: true };
   },
-  'GET audit': async ({ q }) => many('select l.id, l.action, l.target, l.details, l.created_at as at, u.email as admin from admin_audit_logs l left join auth.users u on u.id = l.admin_user_id order by l.id desc limit 50 offset $1', [page(q) * 50]),
+  'GET audit': async ({ q }) => many('select l.id, l.action, l.target, l.details, l.created_at as at, u.email as admin from admin_audit_logs l left join private.accounts u on u.id = l.admin_user_id order by l.id desc limit 50 offset $1', [page(q) * 50]),
 };
 
 register(Object.fromEntries(Object.entries(admin).map(([key, fn]) => {

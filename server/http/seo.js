@@ -4,6 +4,7 @@ import { many } from '../db.js';
 import { esc } from './kit.js';
 import { COUNTIES } from '../../shared/counties.js';
 import { CATEGORIES } from '../../shared/game.js';
+import { CONTACT_EMAIL } from '../../shared/site.js';
 import { UPDATED } from '../../shared/info.js';
 
 const url = (path) => config.publicUrl + path, id = (name) => ({ '@id': url(`/#${name}`) });
@@ -11,7 +12,7 @@ const KENYA = { '@type': 'Country', name: 'Kenya' };
 export const DESCRIPTION = 'Represent your county on County Battle. Battle real players in mathematics, technology, science, geography, football and general knowledge quizzes.';
 
 const ORGANIZATION = {
-  '@type': 'Organization', ...id('organization'), name: 'County Battle', url: url('/'), slogan: '47 Counties. One Champion.', description: DESCRIPTION, areaServed: KENYA,
+  '@type': 'Organization', ...id('organization'), name: 'County Battle', url: url('/'), slogan: '47 Counties. One Champion.', description: DESCRIPTION, areaServed: KENYA, email: CONTACT_EMAIL, contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: CONTACT_EMAIL, availableLanguage: ['en', 'sw'] },
   logo: { '@type': 'ImageObject', ...id('logo'), url: url('/brand/county-battle-app-icon.png'), width: 1024, height: 1024 },
   founder: { '@type': 'Person', name: 'Blaire Gedi', url: 'https://x.com/BlaireGedi' },
 };
@@ -71,6 +72,7 @@ export function llms() {
 - Address: ${url('/')}
 - Slogan: 47 Counties. One Champion.
 - Made by: Blaire Gedi (https://x.com/BlaireGedi)
+- Contact: ${CONTACT_EMAIL}
 - Language: English. Works in any phone or computer browser, with no app to install.
 - Price: free. Donations are optional. Players can buy one website link for their profile for Ksh 149, paid once. It gives no advantage in the game.
 - Accounts: optional. Guests get a ready-made name and character, and can register later to keep their scores.

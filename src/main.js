@@ -1,5 +1,5 @@
 import { html, render, $, $$, toast, store } from './lib/dom.js';
-import { api, takeSessionFromUrl } from './lib/net.js';
+import { api } from './lib/net.js';
 import { connect, listen } from './lib/live.js';
 import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
@@ -136,9 +136,6 @@ listen((m) => {
   if (m.t === 'restarting') toast('The game server is restarting. You will reconnect in a moment.');
 });
 
-const back = takeSessionFromUrl();
-if (back?.error) toast(back.error);
-if (back?.ok) store.set('county', null);
 paintBar();
 paintSound();
 show(true);

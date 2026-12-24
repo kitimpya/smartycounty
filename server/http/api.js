@@ -1,5 +1,5 @@
 import { db, one, many, tx, gameConfig } from '../db.js';
-import { profileFor, claimGuest, isAdmin, checkHuman, allow } from '../auth.js';
+import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, checkHuman, allow } from '../auth.js';
 import { json, fail, readJson } from './kit.js';
 import { countyBoard, playerBoard, streakBoard, home, publicProfile, history, statsFor, clearBoards } from '../rankings.js';
 import { createShare, getShare, SHARE_KINDS } from '../share.js';
@@ -12,7 +12,7 @@ import { randomCharacter, validLook } from '../../shared/wardrobe.js';
 import { parseSocialUrl, parseWebsite, PLATFORM_NAMES } from '../../shared/social.js';
 import { guestName } from '../../shared/names.js';
 import { config } from '../config.js';
-import { welcome } from '../email.js';
+import { loginCode, welcome } from '../email.js';
 import { countyById, countyBySlug } from '../../shared/counties.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, PERIODS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 
@@ -63,8 +63,8 @@ export const routes = {
   'GET /api/me': async (ctx) => {
     if (!ctx.user) fail(401, 'Sign in first.');
     let profile = await profileFor(ctx.user);
-    if (!profile && !ctx.user.anonymous && ctx.user.email && await claimGuest(ctx.user)) profile = await profileFor(ctx.user);
-    if (!profile) return [{ profile: null, anonymous: ctx.user.anonymous, admin: await isAdmin(ctx.user) }];
+    if (!profile && ctx.user.own && await claimGuest(ctx.user)) profile = await profileFor(ctx.user);
+    if (!profile) return [{ profile: null, anonymous: ctx.user.anonymous, email: ctx.user.email, admin: await isAdmin(ctx.user) }];
     if (!profile.welcomed_at && !ctx.user.anonymous && ctx.user.email && await one('update profiles set welcomed_at = now() where id = $1 and welcomed_at is null returning id', [profile.id])) welcome(ctx.user.email, profile.username, profile.id);
     const social = await many('select platform, handle, url, is_verified as verified, verification_code as code, verification_requested_at as requested from social_accounts where profile_id = $1', [profile.id]);
     const cfg = await gameConfig();
@@ -74,6 +74,24 @@ export const routes = {
       social, stats: await statsFor(profile.id, profile.county_id), email: ctx.user.email, anonymous: ctx.user.anonymous, admin: await isAdmin(ctx.user), appeal, countyChangeDays: cfg.county_change_days, websiteSales: !!config.paystackSecret,
     }];
   },
+
+  // Log in, or make an account, with a code sent by email.
+  'POST /api/login/code': async (ctx) => {
+    const b = await readJson(ctx.req), email = words(b.email, 254).toLowerCase();
+    if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(email)) fail(400, 'That email address does not look right.');
+    if (!config.resendKey) fail(503, 'Logging in by email is not ready yet. You can still play as a guest.');
+    if (!allow(`code-ip:${ctx.ip}`, 30, 3600) || !allow(`code:${email}`, 6, 3600)) fail(429, 'Too many codes sent. Wait an hour, then try again.');
+    if (!(await loginCode(email, await newCode(email), b.admin === true ? '/admin' : '/join'))) fail(502, 'The email could not be sent. Check the address, or try again in a minute.');
+    return [{ ok: true }];
+  },
+  'POST /api/login': async (ctx) => {
+    const b = await readJson(ctx.req), email = words(b.email, 254).toLowerCase(), code = words(b.code, 12);
+    if (!allow(`login:${ctx.ip}`, 40, 900)) fail(429, 'Too many tries. Wait a few minutes.');
+    const key = /^\d{6}$/.test(code) && await useCode(email, code);
+    if (!key) fail(403, 'That code is wrong or too old. Check it, or ask for a new one.');
+    return [{ key }];
+  },
+  'POST /api/logout': async (ctx) => { await endSession(/^Bearer (.+)$/.exec(ctx.req.headers.authorization ?? '')?.[1]); return [{ ok: true }]; },
 
   'POST /api/profile': async (ctx) => {
     if (!ctx.user) fail(401, 'We could not start your session. Try again.');
@@ -187,7 +205,7 @@ export const routes = {
       await c.query('delete from private.guest_keys where profile_id = $1', [p.id]);
       await c.query('delete from private.email_claims where profile_id = $1', [p.id]);
       await c.query('delete from friends where profile_id = $1 or friend_id = $1', [p.id]);
-      await c.query('delete from auth.users where id = $1', [ctx.user.userId]);
+      await c.query('delete from private.accounts where id = $1', [ctx.user.userId]);
     });
     players.get(p.id)?.socket.close(4002, 'Account deleted');
     return [{ ok: true }];

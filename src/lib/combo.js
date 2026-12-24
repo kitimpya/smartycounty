@@ -1,5 +1,6 @@
 // The searchable county list. Works with touch, mouse, keyboard and screen readers.
 import { html, render, $ } from './dom.js';
+import { flag } from './art.js';
 import { COUNTIES, countyById } from '../../shared/counties.js';
 
 export const comboBox = (value, disabled) => html`<div class="combo"><input class="input" id="county" role="combobox" aria-expanded="false" aria-controls="county-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search for your county" value="${value ? countyById(value).name : ''}" ${disabled ? html`disabled` : ''}><ul id="county-list" role="listbox" aria-label="Counties" hidden></ul></div>`;
@@ -8,7 +9,7 @@ export function wireCombo(root, value, onPick) {
   const input = $('#county', root), list = $('#county-list', root);
   let shown = [], at = -1, chosen = value;
   const draw = () => {
-    render(list, shown.length ? shown.map((c, i) => html`<li role="option" id="co-${i}" data-i="${i}" aria-selected="${i === at}">${c.name}<span>${c.code}</span></li>`) : html`<li class="none">No county matches that.</li>`);
+    render(list, shown.length ? shown.map((c, i) => html`<li role="option" id="co-${i}" data-i="${i}" aria-selected="${i === at}"><b class="with-flag">${flag(c.name)}${c.name}</b><span>${c.code}</span></li>`) : html`<li class="none">No county matches that.</li>`);
     if (at >= 0) { input.setAttribute('aria-activedescendant', `co-${at}`); list.children[at]?.scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
   };
   const open = (all) => {

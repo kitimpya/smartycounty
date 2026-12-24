@@ -5,7 +5,7 @@ import { ensurePlayer } from '../lib/guest.js';
 import { state, prefs } from '../lib/state.js';
 import { comboBox, wireCombo } from '../lib/combo.js';
 import { ICONS, SEND } from '../lib/icons.js';
-import { avatar, figure } from '../lib/art.js';
+import { avatar, figure, flag } from '../lib/art.js';
 import { profileCard } from '../lib/banner.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
 import { CATEGORIES } from '../../shared/game.js';
@@ -16,12 +16,12 @@ const online = () => (live.online == null ? '' : html`<span class="dot ${live.on
 const leader = (id) => { const l = data?.leaders[id]; return l ? html`Leading county<span>${l.county}, ${n(l.points)} pts</span>` : data ? html`Leading county<span>None yet</span>` : html`Leading county<span>&nbsp;</span>`; };
 const levels = [['standard', 'Standard', 'Easy and medium'], ['advanced', 'Advanced', 'Hard and expert']];
 
-const countyRows = (rows) => (rows.length ? html`<ol class="mini">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span><a href="/county/${r.slug}">${r.name}</a><b class="num">${n(r.points)}</b><div class="meter"><i style="width:${Math.max(2, (r.points / rows[0].points) * 100)}%"></i></div></li>`)}</ol>` : html`<p class="empty">No ranked matches yet. Win one and your county goes straight to the top.</p>`);
-const playerRows = (rows) => (rows.length ? html`<ol class="mini faces">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small>${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody has scored yet. The first name here could be yours.</p>`);
+const countyRows = (rows) => (rows.length ? html`<ol class="mini">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a><b class="num">${n(r.points)}</b><div class="meter"><i style="width:${Math.max(2, (r.points / rows[0].points) * 100)}%"></i></div></li>`)}</ol>` : html`<p class="empty">No ranked matches yet. Win one and your county goes straight to the top.</p>`);
+const playerRows = (rows) => (rows.length ? html`<ol class="mini faces">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small class="with-flag">${flag(r.county)}${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody has scored yet. The first name here could be yours.</p>`);
 
 // You against somebody you have not met yet.
 let guess;
-const meet = () => { const p = state.me?.profile; return html`<div>${figure(p?.avatar ?? (guess ??= randomCharacter()), 104)}<b>${p?.username ?? 'You'}</b><small>${p?.county ?? 'Your county'}</small></div><em>vs</em><div>${figure(people[0], 104, 'mystery')}<b>A stranger</b><small>Another county</small></div>`; };
+const meet = () => { const p = state.me?.profile; return html`<div>${figure(p?.avatar ?? (guess ??= randomCharacter()), 104)}<b>${p?.username ?? 'You'}</b><small class="with-flag">${flag(p?.county)}${p?.county ?? 'Your county'}</small></div><em>vs</em><div>${figure(people[0], 104, 'mystery')}<b>A stranger</b><small>Another county</small></div>`; };
 const people = [randomCharacter()];
 
 async function refresh(el) {

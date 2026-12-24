@@ -38,7 +38,7 @@ function stream(req, res, path, headers) {
   if (req.method === 'HEAD') return res.end();
   return pipeline(createReadStream(path), res).catch(() => res.destroy());
 }
-const KEEP = [[/^\/(assets|fonts)\//, 'public, max-age=31536000, immutable'], [/^\/sw\.js$/, 'no-cache'], [/^\/(art|wear|audio|cards)\//, 'public, max-age=2592000']];
+const KEEP = [[/^\/(assets|fonts)\//, 'public, max-age=31536000, immutable'], [/^\/sw\.js$/, 'no-cache'], [/^\/(art|wear|audio|cards|flags)\//, 'public, max-age=2592000']];
 function serveFile(req, res, path, f) {
   const accept = req.headers['accept-encoding'] ?? '', way = f.br && /\bbr\b/.test(accept) ? 'br' : f.gz && /\bgzip\b/.test(accept) ? 'gz' : null;
   return stream(req, res, way ? `${f.path}.${way}` : f.path, { 'content-type': f.type, 'content-length': way ? f[way] : f.size, 'cache-control': KEEP.find(([re]) => re.test(path))?.[1] ?? 'public, max-age=86400', ...(f.br && { vary: 'accept-encoding' }), ...(way && { 'content-encoding': way === 'br' ? 'br' : 'gzip' }) });
@@ -125,6 +125,8 @@ await dailyRanks();
 setInterval(dailyRanks, 15 * 60000).unref();
 setInterval(() => {
   db.query("delete from active_sessions where connected_at < now() - interval '30 days'").catch(() => {});
+  db.query('delete from private.login_sessions where expires_at < now()').catch(() => {});
+  db.query('delete from private.login_codes where expires_at < now()').catch(() => {});
   db.query("update friend_challenges set status = 'expired' where status = 'open' and expires_at < now()").catch(() => {});
 }, 3600000).unref();
 
