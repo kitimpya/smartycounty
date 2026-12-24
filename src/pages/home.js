@@ -1,6 +1,6 @@
 import { html, render, $, $$, n, toast } from '../lib/dom.js';
 import { api } from '../lib/net.js';
-import { live, listen } from '../lib/live.js';
+import { listen } from '../lib/live.js';
 import { ensurePlayer } from '../lib/guest.js';
 import { state, prefs } from '../lib/state.js';
 import { comboBox, wireCombo } from '../lib/combo.js';
@@ -12,7 +12,6 @@ import { CATEGORIES } from '../../shared/game.js';
 
 let off, onMe, data = JSON.parse(document.getElementById('boot')?.textContent || 'null'); // the server puts the first numbers in the page
 
-const online = () => (live.online == null ? '' : html`<span class="dot ${live.online ? '' : 'off'}"></span>${live.online === 0 ? 'No players online yet' : live.online === 1 ? '1 player online' : `${n(live.online)} players online`}`);
 const leader = (id) => { const l = data?.leaders[id]; return l ? html`Leading county<span>${l.county}, ${n(l.points)} pts</span>` : data ? html`Leading county<span>None yet</span>` : html`Leading county<span>&nbsp;</span>`; };
 const levels = [['standard', 'Standard', 'Easy and medium'], ['advanced', 'Advanced', 'Hard and expert']];
 
@@ -53,7 +52,6 @@ export default {
         <div class="toggle" role="radiogroup" aria-label="Difficulty">${levels.map(([id, name, sub]) => html`<button type="button" role="radio" aria-checked="${id === prefs.difficulty}" data-act="level" data-id="${id}">${name}<small>${sub}</small></button>`)}</div>
         <div class="stack"><button class="btn primary big" data-act="play">Play a Stranger</button><button class="btn wide friend-btn" data-act="friend">${SEND}<span>Play with a Friend<small>Send a link, and play when they open it</small></span></button></div>
         <p class="help" id="guest-note" style="text-align:center" ${state.me?.profile ? html`hidden` : ''}>No sign-up needed. We give you a name and a character, and you can <a class="text-link" href="/join">make a profile</a> any time.</p>
-        <p class="online" id="online" aria-live="off">${online()}</p>
       </div></div></section>
       <div class="wrap" id="offer" ${state.me?.profile && !state.me.anonymous ? html`hidden` : ''}>${profileCard()}</div>
       <section class="boards wrap" aria-label="Leaderboards">
@@ -64,7 +62,6 @@ export default {
     onMe = () => { if ($('#meet')) render($('#meet'), meet()); if ($('#offer')) $('#offer').hidden = !!state.me?.profile && !state.me.anonymous; if ($('#guest-note')) $('#guest-note').hidden = !!state.me?.profile; if (state.me?.profile && $('#county-help')) { $('#county').disabled = true; $('#county').value = state.me.profile.county; $('#county-help').hidden = false; } };
     document.addEventListener('me', onMe);
     off = listen((m) => {
-      if (m.t === 'online' || m.t === 'hello') render($('#online'), online());
       if (m.t === 'scores') refresh(el).catch(() => {});
     });
     refresh(el).catch(() => { if (!data && $('#home-counties')) for (const id of ['#home-counties', '#home-players']) render($(id), html`<p class="empty">The leaderboard did not load. <button class="text-link" data-act="reload">Try again</button></p>`); });

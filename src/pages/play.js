@@ -34,7 +34,7 @@ function searching() {
   const shadows = Array.from({ length: 4 }, () => randomCharacter());
   let at = 0;
   every(async () => { const next = new Image(); next.src = `/avatar/${shadows[at++ % 4]}.webp`; try { await next.decode(); } catch { return; } const now = $('#who-next img'); if (now) now.src = next.src; }, 900);
-  later(() => { if ($('#hint')) $('#hint').textContent = live.online > 1 ? `${n(live.online)} players are online. We are looking for one who is free.` : 'Nobody else is online right now, so you will practise against the computer in a moment.'; }, 5000);
+  later(() => { if ($('#hint')) $('#hint').textContent = 'Still looking. If nobody is free, you will play the computer in a moment.'; }, 5000);
 }
 
 /* ---- Matched and countdown ---- */
