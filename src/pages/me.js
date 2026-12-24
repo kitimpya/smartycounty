@@ -5,6 +5,8 @@ import { state, loadMe } from '../lib/state.js';
 import { cardDialog, makeCard, copy } from '../lib/share.js';
 import { tiles, overall, categoryTable, badges, historyTable, verified } from '../lib/profile.js';
 import { COUNTIES } from '../../shared/counties.js';
+import { avatar } from '../lib/art.js';
+import { wardrobe, lookActions } from '../lib/wardrobe.js';
 import { PLATFORM_NAMES } from '../../shared/social.js';
 
 let el, p;
@@ -15,12 +17,13 @@ async function draw() {
   p = profile.status === 'active' ? await api(`player/${encodeURIComponent(profile.username)}`) : null;
   const s = social[0];
   render(el, html`<div class="wrap page stack-l">
-    <div class="row between"><div><h1 style="overflow-wrap:anywhere">${profile.username}</h1><p class="row" style="margin-top:8px"><a class="text-link" href="/county/${profile.countySlug}">${profile.county}</a> ${verified(social.some((x) => x.verified))}</p></div>
+    <div class="row between"><div class="who">${avatar(profile.avatar, 84)}<div><h1 style="overflow-wrap:anywhere">${profile.username}</h1><p class="row" style="margin-top:8px"><a class="text-link" href="/county/${profile.countySlug}">${profile.county}</a> ${verified(social.some((x) => x.verified))}</p></div></div>
       <div class="row">${admin ? html`<a class="btn" href="/admin">Admin</a>` : ''}<button class="btn" data-act="share">Share profile</button><a class="btn primary" href="/">Play</a></div></div>
     ${profile.status !== 'active' ? html`<section class="patch stack"><h2 class="error">Your account is ${profile.status}</h2><p>${profile.reason}</p>${appeal?.status === 'open' ? html`<p class="muted">We have your appeal and will reply here.</p>` : html`${appeal?.status === 'declined' ? html`<p class="muted">Your last appeal was declined. You can send another.</p>` : ''}<form class="stack" data-submit="appeal"><div class="field"><label for="message">Appeal this decision</label><textarea class="input" id="message" name="message" rows="4" required minlength="10" maxlength="2000" placeholder="Tell us what happened"></textarea></div><div><button class="btn primary">Send appeal</button></div></form>`}</section>` : ''}
     ${anonymous ? html`<section class="hem"><div class="inner stack"><h2>Keep your profile safe</h2><p class="muted">Your profile only exists in this browser. Link an email and you can get it back on any phone or computer.</p><form class="row" data-submit="email"><label class="sr" for="email">Email</label><input class="input" style="flex:1 1 240px" id="email" name="email" type="email" autocomplete="email" required placeholder="Your email"><button class="btn primary">Link email</button></form></div></section>` : ''}
     ${p ? html`${tiles(stats, overall(p))}
-    <section class="patch stack"><h2>Achievements</h2>${badges(p.achievements)}</section>
+    ${wardrobe(profile, p)}
+    <section class="patch stack"><h2>Streak medals</h2>${badges(p.achievements)}</section>
     <section class="patch stack"><h2>Categories</h2>${categoryTable(p, (c) => html`<td><button class="text-link small-text" data-act="catCard" data-id="${c.id}">Get card</button></td>`)}</section>
     <section class="patch stack"><h2>Cards to share</h2><p class="muted">Each card has a link that proves the numbers are real.</p><div class="row">${[['stats', 'My statistics'], ['streak', 'Winning streak'], ['national-rank', 'Rank in Kenya'], ['county-rank', `Rank in ${profile.county}`]].map(([k, t]) => html`<button class="btn" data-act="card" data-kind="${k}">${t}</button>`)}</div></section>
     <section class="patch stack"><h2>Match history</h2><div id="history">${historyTable(p.history)}</div></section>
@@ -41,6 +44,7 @@ export default {
     return draw();
   },
   actions: {
+    ...lookActions,
     share: () => copy(`${cfg.url}/u/${state.me.profile.username}`),
     card: (b) => cardDialog(makeCard(b.dataset.kind)),
     async catCard(b) { const r = await dialog(html`<form class="stack"><h2>Which card?</h2><button class="btn wide" value="category-rank">Category rank</button><button class="btn wide" value="category-streak">Category winning streak</button><button type="button" class="text-link" data-close>Cancel</button></form>`); if (r?.button) await cardDialog(makeCard(r.button, b.dataset.id)); },

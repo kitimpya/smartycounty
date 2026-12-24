@@ -8,3 +8,4 @@ content/
 test-results/
 playwright-report/
 *.log
+__pycache__/

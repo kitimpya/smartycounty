@@ -14,7 +14,7 @@ export async function createMatchShares(match, list) {
     const { id, ...me } = p;
     await db.query('insert into shareable_results (slug, kind, profile_id, match_id, data) values ($1,$2,$3,$4,$5)', [out[p.id], 'match', p.id, match.id, JSON.stringify({
       ...me, mode: match.mode, category: match.categoryId, difficulty: match.difficulty,
-      rival: { username: rival.username, county: rival.county, score: rival.score },
+      rival: { username: rival.username, avatar: rival.avatar, county: rival.county, score: rival.score },
     })]);
   }
   return out;
@@ -27,7 +27,7 @@ export async function createShare(profile, kind, category) {
   if (!p) return null;
   const { stats } = p;
   const streak = (scope) => p.streaks.find((s) => s.scope === scope) ?? { current: 0, best: 0 };
-  const base = { username: p.username, county: p.county };
+  const base = { username: p.username, county: p.county, avatar: p.avatar, role: p.role, showcase: p.showcase };
   let data;
   if (kind === 'streak') data = { ...base, streak: streak('overall').current, bestStreak: streak('overall').best, wins: stats.wins, matches: stats.matches };
   else if (kind === 'category-streak') data = { ...base, category, streak: streak(category).current, bestStreak: streak(category).best };

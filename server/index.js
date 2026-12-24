@@ -16,7 +16,7 @@ import { ogImage } from './http/og.js';
 import { SECURITY, reply, json, squeeze } from './http/kit.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 
 // The built site is small, so it is compressed once at start-up and served from memory.
 const files = new Map();
@@ -24,7 +24,7 @@ async function loadFiles() {
   for (const f of await readdir(dist, { recursive: true, withFileTypes: true })) {
     if (!f.isFile() || f.name.endsWith('.html')) continue;
     const full = join(f.parentPath, f.name), body = await readFile(full), ext = extname(f.name);
-    const text = !['.woff2', '.png', '.ico'].includes(ext);
+    const text = !['.woff2', '.png', '.jpg', '.ico'].includes(ext);
     files.set('/' + relative(dist, full).split(sep).join('/'), {
       type: TYPES[ext] ?? 'application/octet-stream', body,
       br: text ? await squeeze(body, 'br', true) : null, gzip: text ? await squeeze(body, 'gzip') : null,

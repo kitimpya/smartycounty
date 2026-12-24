@@ -21,7 +21,7 @@ export class Match {
     this.state = 'preparing';
     this.index = -1;
     this.seats = pair.map((p) => ({
-      id: p.profile.id, username: p.profile.username, countyId: p.profile.county_id, ip: p.ip, device: p.device,
+      id: p.profile.id, username: p.profile.username, countyId: p.profile.county_id, avatar: p.profile.avatar, ip: p.ip, device: p.device,
       score: 0, correct: 0, ready: false, choice: null, ms: null, times: [], away: null, gone: false, rematch: false,
     }));
     this.seats.forEach((s) => byPlayer.set(s.id, this));
@@ -32,7 +32,7 @@ export class Match {
   other(seat) { return this.seats.find((s) => s !== seat); }
   tell(msg) { this.seats.forEach((s) => sendTo(s.id, msg)); }
   view() {
-    return this.seats.map((s) => ({ id: s.id, username: s.username, county: countyById(s.countyId).name, score: s.score, away: !!s.away }));
+    return this.seats.map((s) => ({ id: s.id, username: s.username, avatar: s.avatar, county: countyById(s.countyId).name, score: s.score, away: !!s.away }));
   }
   intro(id) {
     return { t: 'matched', matchId: this.id ?? null, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, players: this.view(), you: this.seats.findIndex((s) => s.id === id) };
@@ -233,18 +233,18 @@ export class Match {
 
   async buildResults(abandoned) {
     const rows = await many(
-      `select mp.profile_id as id, p.username, mp.county_id, mp.answer_points, mp.bonus_points, mp.correct, mp.incorrect, mp.unanswered,
+      `select mp.profile_id as id, p.username, p.avatar, p.role_badge, mp.county_id, mp.answer_points, mp.bonus_points, mp.correct, mp.incorrect, mp.unanswered,
          mp.outcome, mp.streak_after, mp.best_streak_after,
          (select 1 + count(*) from player_statistics x where x.points > st.points) as national_rank,
          (select 1 + count(*) from county_statistics x where x.points > cs.points) as county_rank,
-         (select coalesce(json_agg(a.name order by a.threshold), '[]') from player_achievements pa join achievements a on a.id = pa.achievement_id
+         (select coalesce(json_agg(json_build_object('id', a.id, 'name', a.name) order by a.threshold), '[]') from player_achievements pa join achievements a on a.id = pa.achievement_id
            where pa.match_id = mp.match_id and pa.profile_id = mp.profile_id) as achievements
        from match_players mp join profiles p on p.id = mp.profile_id join county_statistics cs on cs.county_id = mp.county_id
        left join player_statistics st on st.profile_id = mp.profile_id
        where mp.match_id = $1 order by mp.seat`, [this.id]);
     const ranked = this.mode === 'ranked';
     const list = rows.map((r) => ({
-      id: r.id, username: r.username, county: countyById(r.county_id).name, outcome: r.outcome, abandoned: abandoned.includes(r.id),
+      id: r.id, username: r.username, avatar: r.avatar, role: r.role_badge, county: countyById(r.county_id).name, outcome: r.outcome, abandoned: abandoned.includes(r.id),
       score: r.answer_points, bonus: r.bonus_points, total: r.answer_points + r.bonus_points,
       correct: r.correct, incorrect: r.incorrect, unanswered: r.unanswered,
       streak: r.streak_after, bestStreak: r.best_streak_after,

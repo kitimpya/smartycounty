@@ -3,6 +3,7 @@ import { takeSessionFromUrl } from './lib/net.js';
 import { connect, listen } from './lib/live.js';
 import { state, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
+import { avatar } from './lib/art.js';
 import home from './pages/home.js';
 
 const main = $('#main');
@@ -94,7 +95,7 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('me', () => {
   const p = state.me?.profile, who = $('#who');
   who.href = p ? '/me' : '/join';
-  render(who, html`<span>${p ? p.username : 'Create Profile'}</span>`);
+  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Create Profile</span>`);
 });
 listen((m) => {
   if (m.t === 'matched' && location.pathname !== '/play') go('/play');

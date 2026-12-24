@@ -107,7 +107,34 @@ function modulo() {
   return build({ type: 'code', text: `In most programming languages, what does ${a} % ${b} give?`, answer: r, wrong: numbersNear(r, [Math.floor(a / b), r + 1, b - r], { min: 0 }), explanation: `${a} ÷ ${b} leaves a remainder of ${r}.`, seconds: 25 });
 }
 
+/* ---------- Football ---------- */
+const NICKNAMES = { known: 'Kenya:Harambee Stars,Nigeria:Super Eagles,Ghana:Black Stars,South Africa:Bafana Bafana,Cameroon:Indomitable Lions,Egypt:The Pharaohs,Morocco:Atlas Lions,Uganda:The Cranes,Tanzania:Taifa Stars,Senegal:Lions of Teranga,Ivory Coast:The Elephants,Zambia:Chipolopolo', lesser: 'Rwanda:Amavubi,Tunisia:Carthage Eagles,Algeria:The Fennecs,Burkina Faso:The Stallions,Mali:The Eagles,Mozambique:The Mambas,Gabon:The Panthers,Cape Verde:Blue Sharks,DR Congo:The Leopards,Guinea-Bissau:Djurtus,Gambia:The Scorpions,Angola:Palancas Negras' };
+const HOMES = { known: 'Liverpool:Anfield,Manchester United:Old Trafford,Chelsea:Stamford Bridge,Arsenal:Emirates Stadium,Manchester City:Etihad Stadium,Real Madrid:Santiago Bernabéu,Barcelona:Camp Nou,Bayern Munich:Allianz Arena,Paris Saint-Germain:Parc des Princes,Tottenham Hotspur:Tottenham Hotspur Stadium', lesser: 'Newcastle United:St James\' Park,Aston Villa:Villa Park,Celtic:Celtic Park,Rangers:Ibrox,Benfica:Estádio da Luz,Porto:Estádio do Dragão,Ajax:Johan Cruyff Arena,Marseille:Stade Vélodrome,Borussia Dortmund:Westfalenstadion,Crystal Palace:Selhurst Park,Fulham:Craven Cottage,Wolverhampton Wanderers:Molineux' };
+const pairs = (s) => s.split(',').map((x) => x.split(':'));
+function matchUp(list, ask, askBack, why) {
+  const all = pairs(list).filter(([a, b]) => !b.includes(a)), [a, b] = pick(all), others = all.filter((x) => x[0] !== a);
+  return chance(0.5)
+    ? build({ type: 'football', text: ask(a), answer: b, wrong: sample(others, 3).map((x) => x[1]), explanation: why(a, b) })
+    : build({ type: 'football', text: askBack(b), answer: a, wrong: sample(others, 3).map((x) => x[0]), explanation: why(a, b) });
+}
+const nickname = (level) => matchUp(NICKNAMES[level], (a) => `What is the nickname of ${a}'s national football team?`, (b) => `Which country's national football team is nicknamed '${b}'?`, (a, b) => `${a}'s team is known as ${b}.`);
+const ground = (level) => matchUp(HOMES[level], (a) => `What is the home ground of ${a}?`, (b) => `Which club's home ground is ${b}?`, (a, b) => `${a} play at ${b}.`);
+const CUPS = 'Uruguay:1930 1950,Italy:1934 1938 1982 2006,West Germany:1954 1974 1990,Brazil:1958 1962 1970 1994 2002,England:1966,Argentina:1978 1986 2022,France:1998 2018,Spain:2010 2026,Germany:2014'.split(',').map((x) => x.split(':')).map(([c, y]) => [c, y.split(' ')]);
+function worldCup(level) {
+  const list = CUPS.flatMap(([c, ys]) => ys.map((y) => [c, y])).filter(([, y]) => (level === 'known' ? y >= 1998 : y < 1998));
+  const [c, y] = pick(list);
+  return build({ type: 'football', text: `Which country won the men's FIFA World Cup in ${y}?`, answer: c, wrong: shuffle(CUPS.map((x) => x[0]).filter((x) => x !== c && !(x.includes('Germany') && c.includes('Germany')) && x !== (y >= 1990 ? 'West Germany' : 'Germany'))), explanation: `${c} won the ${y} World Cup.` });
+}
+function leaguePoints(level) {
+  const w = int(3, level === 'known' ? 9 : 24), d = int(1, 9), l = int(1, 9), r = w * 3 + d;
+  return build({ type: 'football', text: `A team wins ${w}, draws ${d} and loses ${l} league matches. How many points does it have?`, answer: r, wrong: numbersNear(r, [w * 2 + d, w * 3 + d * 2, w * 3], { min: 1 }), explanation: `${w} × 3 + ${d} = ${r}. A win is worth 3 points and a draw 1.`, seconds: 25 });
+}
+
 export const FACTS = {
+  football: {
+    standard: [() => nickname('known'), () => ground('known'), () => worldCup('known'), () => leaguePoints('known')],
+    advanced: [() => nickname('lesser'), () => ground('lesser'), () => worldCup('lesser'), () => leaguePoints('lesser')],
+  },
   geography: {
     standard: [() => capital(known), () => capital(known), () => countryOfCapital(known), () => continent(known), countyTown],
     advanced: [() => capital(lesser), () => capital(lesser), () => countryOfCapital(lesser), () => countryOfCapital(lesser), countyCode],

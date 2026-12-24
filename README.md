@@ -47,7 +47,13 @@ select id from auth.users where email = 'you@example.com' and not is_anonymous;
 - Everything else comes from the bank. New questions start as *Needs review*, and only a person can mark one *Verified*.
 - Unreviewed questions are used in matches until you turn off *Use pending questions* in Admin > Settings.
 
-CSV columns: `category,difficulty,text,answer,wrong1,wrong2,wrong3,explanation,seconds,source`. Categories are `general`, `math`, `technology`, `science` and `geography`. Difficulties are `easy`, `medium`, `hard` and `expert`. Easy and medium appear in Standard matches, hard and expert in Advanced.
+CSV columns: `category,difficulty,text,answer,wrong1,wrong2,wrong3,explanation,seconds,source`. Categories are `general`, `math`, `technology`, `science`, `geography` and `football`. Difficulties are `easy`, `medium`, `hard` and `expert`. Easy and medium appear in Standard matches, hard and expert in Advanced.
+
+## Animals, badges and trophies
+
+Every drawing is original and comes from code in `scripts/art`. After changing one, run `python3 scripts/art/make.py` (needs `pip install fonttools`) to redraw `public/art`. What players can pick and how many points each trophy takes are in `shared/showcase.js`.
+
+Download cards use the four backgrounds in `public/cards`. Their text positions are in `src/cards/card.js`.
 
 ## Work on it
 

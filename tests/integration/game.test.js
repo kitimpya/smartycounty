@@ -197,6 +197,33 @@ describe('security', () => {
   });
 });
 
+describe('profile looks', () => {
+  it('lets players pick an animal and badge, but only trophies they have earned', async () => {
+    const p = await player('Dresser', 16);
+    const patch = (body) => p.call('me', { method: 'PATCH', body });
+    expect((await patch({ avatar: 'rhino', role: 'content-creator' })).status).toBe(200);
+    expect((await patch({ avatar: '../../etc/passwd' })).status).toBe(400);
+    expect((await patch({ avatar: 'constructor' })).status).toBe(400);
+    expect((await patch({ role: 'admin' })).status).toBe(400);
+    expect((await patch({ showcase: ['trophy/overall-bronze'] })).status).toBe(403);
+    await db.query('update player_statistics set points = 120, matches = 10 where profile_id = $1', [p.profileId]);
+    expect((await patch({ showcase: ['trophy/overall-bronze', 'trophy/overall-silver'] })).status).toBe(200);
+    expect((await patch({ showcase: ['trophy/overall-gold'] })).status).toBe(403);
+    const seen = (await p.call('player/Dresser')).data;
+    expect(seen).toMatchObject({ avatar: 'rhino', role: 'content-creator', showcase: ['trophy/overall-bronze', 'trophy/overall-silver'] });
+    await db.query('update player_statistics set points = 40 where profile_id = $1', [p.profileId]);
+    expect((await p.call('player/Dresser')).data.showcase).toEqual(['trophy/overall-bronze']);
+    p.ws.close();
+  });
+  it('has a picture for everything a player can pick', async () => {
+    const { ANIMALS, ROLES, TIERS } = await import('../../shared/showcase.js');
+    const { CATEGORIES } = await import('../../shared/game.js');
+    const medals = (await db.query('select id from achievements')).rows.map((r) => `medal/${r.id}`);
+    const all = [...Object.keys(ANIMALS).map((a) => `animal/${a}`), ...Object.keys(ROLES).map((r) => `role/${r}`), ...['overall', ...CATEGORIES.map((c) => c.id)].flatMap((s) => TIERS.map((t) => `trophy/${s}-${t}`)), ...medals];
+    for (const a of all) expect((await fetch(`${app.url}/art/${a}.svg`)).status, a).toBe(200);
+  });
+});
+
 describe('admin and accounts', () => {
   it('lets an admin import, export and moderate, and logs it', async () => {
     const uid = await auth.newUser();

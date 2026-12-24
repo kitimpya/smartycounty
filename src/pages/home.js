@@ -4,6 +4,7 @@ import { live, listen } from '../lib/live.js';
 import { state, prefs, loadMe } from '../lib/state.js';
 import { comboBox, wireCombo } from '../lib/combo.js';
 import { ICONS } from '../lib/icons.js';
+import { avatar } from '../lib/art.js';
 import { CATEGORIES } from '../../shared/game.js';
 
 let off, onMe, data = null;
@@ -13,7 +14,7 @@ const leader = (id) => { const l = data?.leaders[id]; return l ? html`Leading co
 const levels = [['standard', 'Standard', 'Easy and medium'], ['advanced', 'Advanced', 'Hard and expert']];
 
 const countyRows = (rows) => (rows.length ? html`<ol class="mini">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span><a href="/county/${r.slug}">${r.name}</a><b class="num">${n(r.points)}</b><div class="meter"><i style="width:${Math.max(2, (r.points / rows[0].points) * 100)}%"></i></div></li>`)}</ol>` : html`<p class="empty">No ranked matches yet. Win one and your county goes straight to the top.</p>`);
-const playerRows = (rows) => (rows.length ? html`<ol class="mini">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span><span><a href="/u/${r.username}">${r.username}</a><small>${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody has scored yet. The first name here could be yours.</p>`);
+const playerRows = (rows) => (rows.length ? html`<ol class="mini faces">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small>${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody has scored yet. The first name here could be yours.</p>`);
 
 async function refresh(el) {
   data = await api('home', { auth: false });

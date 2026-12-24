@@ -77,11 +77,21 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await a.getByRole('button', { name: 'Review Answers' }).click();
   await expect(a.locator('.review > li')).toHaveCount(5);
 
-  for (const [button, size] of [['Download Match Result', 'Any app (square)'], ['Download Match Result', 'X (wide)'], ['Download Winning Streak', 'WhatsApp Status or stories (tall)']]) {
+  for (const button of ['Download Match Result', 'Download Winning Streak']) {
     await a.getByRole('button', { name: button }).click();
-    const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: size }).click()]);
-    expect(file.suggestedFilename()).toMatch(/^smartycounty-.*\.png$/);
-    if (shots) await file.saveAs(`${shots}/card-${file.suggestedFilename()}`);
+    const box = a.locator('dialog');
+    for (const back of ['Forest', 'Gold', 'Night', 'Purple']) {
+      await box.getByRole('button', { name: back }).click();
+      for (const shape of ['Square', 'Wide', 'Tall']) {
+        await box.getByRole('button', { name: shape }).click();
+        await expect(box.getByRole('button', { name: 'Download JPG' })).toBeEnabled();
+        const [file] = await Promise.all([a.waitForEvent('download'), box.getByRole('button', { name: 'Download JPG' }).click()]);
+        expect(file.suggestedFilename()).toMatch(/^smartycounty-(match|streak)-(square|x|story)\.jpg$/);
+        if (shots) await file.saveAs(`${shots}/card-${back}-${file.suggestedFilename()}`);
+      }
+    }
+    if (button.includes('Match')) await snap(a, 'card-dialog');
+    await box.getByRole('button', { name: 'Close' }).click();
   }
   for (const [button, site] of [['Share on WhatsApp', 'https://wa.me/'], ['Share on X', 'https://x.com/intent/post']]) {
     await a.context().route(`${site}**`, (r) => r.fulfill({ body: 'ok' }));
@@ -155,6 +165,34 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   await p.addInitScript((t) => localStorage.setItem('sc.session', JSON.stringify({ access: t, refresh: 'x', until: Date.now() + 3e6 })), access);
   await p.goto(`${app.url}/me`);
   await expect(p.getByRole('heading', { name: 'MathKing254' })).toBeVisible();
+  // Choosing a look: any animal or badge, but only trophies that have been earned.
+  await p.locator('#look').getByRole('button', { name: 'Elephant' }).click();
+  await p.locator('#look').getByRole('button', { name: 'Badge', exact: true }).click();
+  await p.locator('#look').getByRole('button', { name: 'Content creator' }).click();
+  await snap(p, 'me-badges');
+  await p.locator('#look').getByRole('button', { name: 'Trophies' }).click();
+  await p.locator('#look').getByRole('button', { name: 'Mathematics bronze' }).click();
+  await expect(p.locator('#look-preview .art')).toHaveCount(3);
+  await snap(p, 'me-trophies', true);
+  await p.getByRole('button', { name: 'My statistics' }).click();
+  for (const shape of ['Square', 'Wide', 'Tall']) {
+    await p.locator('dialog').getByRole('button', { name: shape }).click();
+    const [file] = await Promise.all([p.waitForEvent('download'), p.locator('dialog').getByRole('button', { name: 'Download JPG' }).click()]);
+    if (shots) await file.saveAs(`${shots}/stats-${shape}.jpg`);
+  }
+  await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
+  if (shots) {
+    const fs = await import('node:fs');
+    const { rows: [r] } = await db.query("select slug from shareable_results where kind = 'match' and data->>'outcome' = 'win' limit 1");
+    fs.writeFileSync(`${shots}/preview.png`, Buffer.from(await (await fetch(`${app.url}/og/${r.slug}.png`)).arrayBuffer()));
+  }
+  const cheat = await p.evaluate(async (t) => (await fetch('/api/me', { method: 'PATCH', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ showcase: ['trophy/overall-champion'] }) })).status, access);
+  expect(cheat).toBe(403);
+  await p.goto(`${app.url}/u/MathKing254`);
+  await expect(p.locator('.who .art')).toHaveCount(2);
+  await expect(p.locator('.hem .shelf figure')).toHaveCount(1);
+  await snap(p, 'profile', true);
+  await p.goto(`${app.url}/me`);
   await p.getByLabel(/Show my social link/).check();
   await expect(p.locator('.toast')).toContainText('Saved');
   await snap(p, 'me', true);
@@ -169,5 +207,5 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   await p.getByLabel('Review status').last().selectOption('verified');
   await p.getByRole('button', { name: 'Save' }).click();
   await expect(p.locator('.tag.good').first()).toHaveText('Verified');
-  expect(p.problems).toEqual([]);
+  expect(p.problems.filter((x) => !/403/.test(x))).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { html, render, $, n, debounce } from '../lib/dom.js';
 import { api } from '../lib/net.js';
 import { listen } from '../lib/live.js';
 import { state, loadMe } from '../lib/state.js';
+import { avatar } from '../lib/art.js';
 import { COUNTIES } from '../../shared/counties.js';
 import { CATEGORIES, categoryById, categoryBySlug } from '../../shared/game.js';
 
@@ -76,7 +77,7 @@ export const playersPage = board({
     ${select('scope', 'Category', SCOPES.slice(1), o.scope, 'All categories')}${select('county', 'County', [...COUNTIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => [c.slug, c.name]), o.county, 'All counties')}
     ${select('sort', 'Sort by', [['points', 'Points'], ['wins', 'Wins'], ['winRate', 'Win rate'], ['matches', 'Matches played'], ['streak', 'Current streak'], ['best', 'Best streak']], o.sort ?? 'points')}</div></div>`,
   load: (o) => api(`leaderboard/players?${new URLSearchParams({ scope: o.scope || 'overall', period: o.period || 'all', county: o.county || '', q: o.q || '', sort: o.sort || 'points', page: o.page })}`, { auth: false }),
-  draw: (d, o) => (d.rows.length ? html`<div class="table-box"><table><thead><tr><th class="l">${o.county ? 'County rank' : 'Rank'}</th><th class="l">Player</th><th>Points</th><th>Played</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th><th>Streak</th><th>Best streak</th></tr></thead><tbody>${d.rows.map((r) => { const rank = o.county ? r.county_rank : r.rank; return html`<tr class="${rank <= 3 ? 'top' : ''} ${state.me?.profile?.username === r.username ? 'me' : ''}"><td class="l">${rank}</td><td class="l"><a href="/u/${r.username}">${r.username}</a><span class="sub">${r.county}${o.county ? `, #${r.rank} in Kenya` : ''}</span></td><td class="strong">${n(r.points)}</td><td>${n(r.matches)}</td><td>${n(r.wins)}</td><td>${n(r.losses)}</td><td>${n(r.draws)}</td><td>${r.winRate}%</td><td>${r.streak}</td><td>${r.best}</td></tr>`; })}</tbody></table></div>${pager(d)}` : nothing),
+  draw: (d, o) => (d.rows.length ? html`<div class="table-box"><table><thead><tr><th class="l">${o.county ? 'County rank' : 'Rank'}</th><th class="l">Player</th><th>Points</th><th>Played</th><th>Won</th><th>Lost</th><th>Drawn</th><th>Win rate</th><th>Streak</th><th>Best streak</th></tr></thead><tbody>${d.rows.map((r) => { const rank = o.county ? r.county_rank : r.rank; return html`<tr class="${rank <= 3 ? 'top' : ''} ${state.me?.profile?.username === r.username ? 'me' : ''}"><td class="l">${rank}</td><td class="l"><span class="face">${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><span class="sub">${r.county}${o.county ? `, #${r.rank} in Kenya` : ''}</span></span></span></td><td class="strong">${n(r.points)}</td><td>${n(r.matches)}</td><td>${n(r.wins)}</td><td>${n(r.losses)}</td><td>${n(r.draws)}</td><td>${r.winRate}%</td><td>${r.streak}</td><td>${r.best}</td></tr>`; })}</tbody></table></div>${pager(d)}` : nothing),
 });
 
 export const streaks = board({
@@ -84,7 +85,7 @@ export const streaks = board({
   shell: (o) => html`<div class="stack"><h1>Winning streaks</h1>${views('/leaderboards/streaks')}<p class="muted">Ranked wins in a row. A loss or a draw ends a streak.</p></div>
     <div class="filters">${select('type', 'Show', [['current', 'Current streaks'], ['best', 'Longest ever']], o.type ?? 'current')}${select('scope', 'Category', SCOPES, o.scope ?? 'overall')}</div>`,
   load: (o) => api(`leaderboard/streaks?${new URLSearchParams({ scope: o.scope || 'overall', type: o.type || 'current', page: o.page })}`, { auth: false }),
-  draw: (d) => (d.rows.length ? html`<div class="table-box"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Current streak</th><th>Best streak</th></tr></thead><tbody>${d.rows.map((r) => html`<tr class="${r.rank <= 3 ? 'top' : ''}"><td class="l">${r.rank}</td><td class="l"><a href="/u/${r.username}">${r.username}</a><span class="sub">${r.county}</span></td><td class="strong">${r.streak}</td><td>${r.best}</td></tr>`)}</tbody></table></div>${pager(d)}` : html`<p class="empty">No streaks here yet. Win a ranked match to start one.</p>`),
+  draw: (d) => (d.rows.length ? html`<div class="table-box"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Current streak</th><th>Best streak</th></tr></thead><tbody>${d.rows.map((r) => html`<tr class="${r.rank <= 3 ? 'top' : ''}"><td class="l">${r.rank}</td><td class="l"><span class="face">${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><span class="sub">${r.county}</span></span></span></td><td class="strong">${r.streak}</td><td>${r.best}</td></tr>`)}</tbody></table></div>${pager(d)}` : html`<p class="empty">No streaks here yet. Win a ranked match to start one.</p>`),
 });
 
 let off;
@@ -98,7 +99,7 @@ export const county = {
       render(el, html`<div class="wrap page stack-l"><div><p class="muted">County ${c.code}</p><h1>${c.name}</h1><p class="lead" style="margin:0">${o.points ? `Number ${o.rank} of 47 in Kenya` : 'No points yet. Be the first to score.'}</p></div>
         <dl class="tiles"><div><dt>Points</dt><dd>${n(o.points)}</dd></div><div><dt>Played</dt><dd>${n(o.matches)}</dd></div><div><dt>Won</dt><dd>${n(o.wins)}</dd></div><div><dt>Lost</dt><dd>${n(o.losses)}</dd></div><div><dt>Drawn</dt><dd>${n(o.draws)}</dd></div><div><dt>Win rate</dt><dd>${o.winRate}%</dd></div><div><dt>Accuracy</dt><dd>${o.accuracy}%</dd></div></dl>
         <div class="boards" style="padding:0"><div class="patch"><h2>Categories</h2><ol class="mini">${c.categories.map((k) => html`<li><span class="rank num">${k.points ? k.rank : '–'}</span><a href="/category/${categoryById(k.category).slug}">${categoryById(k.category).name}</a><b class="num">${n(k.points)}</b></li>`)}</ol></div>
-        <div class="patch"><div class="board-head"><h2>Top players</h2><a class="text-link" href="/leaderboards/players?county=${c.slug}">View All</a></div>${c.players.length ? html`<ol class="mini">${c.players.map((p) => html`<li><span class="rank num">${p.county_rank}</span><a href="/u/${p.username}">${p.username}</a><b class="num">${n(p.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody from ${c.name} has scored yet.</p>`}</div></div>
+        <div class="patch"><div class="board-head"><h2>Top players</h2><a class="text-link" href="/leaderboards/players?county=${c.slug}">View All</a></div>${c.players.length ? html`<ol class="mini faces">${c.players.map((p) => html`<li><span class="rank num">${p.county_rank}</span>${avatar(p.avatar, 34)}<a href="/u/${p.username}">${p.username}</a><b class="num">${n(p.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody from ${c.name} has scored yet.</p>`}</div></div>
         <div><a class="btn primary" href="/">Play for ${c.name}</a></div></div>`);
     };
     off = undefined;

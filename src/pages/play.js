@@ -3,6 +3,7 @@ import { api } from '../lib/net.js';
 import { live, listen, send, serverNow } from '../lib/live.js';
 import { state, prefs, loadMe } from '../lib/state.js';
 import { resultUrl, shareX, shareWhatsApp, cardDialog, makeCard } from '../lib/share.js';
+import { art, avatar } from '../lib/art.js';
 import { KEYS, sudokuGrid } from '../lib/question.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 import '../styles/play.css';
@@ -31,7 +32,7 @@ function searching() {
 const badge = () => (match.mode === 'ranked' ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`);
 function versus(extra) {
   render(el, html`<div class="narrow stage center" style="width:min(760px,100% - 28px)"><p class="muted">${categoryById(match.category).name} ${badge()}</p>
-    <div class="versus"><div class="patch"><strong>${me().username}</strong><span class="muted">${me().county}</span></div><em>vs</em><div class="patch"><strong>${them().username}</strong><span class="muted">${them().county}</span></div></div>${extra}</div>`);
+    <div class="versus"><div class="patch">${avatar(me().avatar, 112)}<strong>${me().username}</strong><span class="muted">${me().county}</span></div><em>vs</em><div class="patch">${avatar(them().avatar, 112)}<strong>${them().username}</strong><span class="muted">${them().county}</span></div></div>${extra}</div>`);
 }
 function countdown(startAt) {
   enter('countdown');
@@ -43,7 +44,7 @@ function countdown(startAt) {
 }
 
 /* ---- Battle ---- */
-const side = (p, i) => html`<div class="side"><span class="name">${p.username}</span><span class="county">${p.county}</span><div class="score" id="score-${i}">${p.score}</div><div class="state" id="state-${i}"></div></div>`;
+const side = (p, i) => html`<div class="side">${avatar(p.avatar, 48)}<span class="name">${p.username}</span><span class="county">${p.county}</span><div class="score" id="score-${i}">${p.score}</div><div class="state" id="state-${i}"></div></div>`;
 const pips = () => html`${[0, 1, 2, 3, 4].map((i) => html`<i class="${marks[i] ?? (i === question.index ? 'on' : '')}"></i>`)}`;
 
 function ask(q) {
@@ -115,8 +116,8 @@ function finished() {
   const why = o.abandoned ? `${o.username} left the match.` : r.abandoned ? 'You left the match.' : '';
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
     <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : html`<span class="tag">Friendly, unranked</span>`}</p></div>
-    <div class="hem"><div class="inner final"><div><div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted">${r.county}</span></div><span class="muted">to</span><div><div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted">${o.county}</span></div></div></div>
-    ${r.achievements.length ? html`<div class="badges" style="justify-content:center">${r.achievements.map((a) => html`<div class="badge">${a}<small>New achievement</small></div>`)}</div>` : ''}
+    <div class="hem"><div class="inner final"><div>${avatar(r.avatar, 92)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted">${r.county}</span></div><span class="muted">to</span><div>${avatar(o.avatar, 92)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted">${o.county}</span></div></div></div>
+    ${r.achievements.length ? html`<div class="shelf" style="justify-content:center">${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
       <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button>

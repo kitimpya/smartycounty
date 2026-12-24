@@ -6,7 +6,7 @@ import { QUESTIONS_PER_MATCH } from '../../shared/game.js';
 
 export const GENERATORS = { general: WORDS, ...FACTS };
 // How many of the five come from the question bank. The rest are generated.
-const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3 };
+const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3, football: 4 };
 const LEVELS = { standard: ['easy', 'medium'], advanced: ['hard', 'expert'] };
 
 export async function pickQuestions(db, { categoryId, difficulty, profileIds, config }) {

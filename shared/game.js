@@ -5,6 +5,7 @@ export const CATEGORIES = [
   { id: 'technology', name: 'Technology', slug: 'technology' },
   { id: 'science', name: 'Science', slug: 'science' },
   { id: 'geography', name: 'Geography', slug: 'geography' },
+  { id: 'football', name: 'Football', slug: 'football' },
 ];
 export const categoryById = (id) => CATEGORIES.find((c) => c.id === id);
 export const categoryBySlug = (slug) => CATEGORIES.find((c) => c.slug === slug);

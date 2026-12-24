@@ -2,6 +2,7 @@ import { many, one, db } from './db.js';
 import { broadcast, online } from './game/hub.js';
 import { countyById } from '../shared/counties.js';
 import { CATEGORIES } from '../shared/game.js';
+import { earned } from '../shared/showcase.js';
 
 /* A small cache in front of the public boards. It empties when a ranked match ends. */
 const cache = new Map();
@@ -59,7 +60,7 @@ export const playerBoard = ({ scope = 'overall', period = 'all', county = null, 
          from scoring_events where not is_voided and created_at >= ${start(period)} and ($1::text is null or category_id = $1) group by profile_id`;
     const rows = await many(
       `with t as (${totals}), ranked as (
-         select p.id, p.username, p.county_id, t.points, t.matches, t.wins, t.losses, t.draws, t.correct,
+         select p.id, p.username, p.avatar, p.county_id, t.points, t.matches, t.wins, t.losses, t.draws, t.correct,
            coalesce(s.current,0) as streak, coalesce(s.best,0) as best,
            rank() over (order by t.points desc)::int as rank,
            rank() over (partition by p.county_id order by t.points desc)::int as county_rank
@@ -75,7 +76,7 @@ export const playerBoard = ({ scope = 'overall', period = 'all', county = null, 
 export const streakBoard = ({ scope = 'overall', type = 'current', page = 1 }) => cached(`s:${scope}:${type}:${page}`, async () => {
   const col = type === 'best' ? 'best' : 'current';
   const rows = await many(
-    `select p.username, p.county_id, s.current as streak, s.best, rank() over (order by s.${col} desc)::int as rank, count(*) over ()::int as total
+    `select p.username, p.avatar, p.county_id, s.current as streak, s.best, rank() over (order by s.${col} desc)::int as rank, count(*) over ()::int as total
      from player_streaks s join profiles p on p.id = s.profile_id
      where s.scope = $1 and s.${col} > 0 and p.status = 'active' order by s.${col} desc, p.username limit ${PAGE} offset $2`, [scope, (page - 1) * PAGE]);
   return { total: rows[0]?.total ?? 0, page, size: PAGE, rows: rows.map(({ total, county_id, ...r }) => ({ ...r, county: countyById(county_id).name })) };
@@ -86,7 +87,7 @@ export async function home() {
   return {
     online: online(),
     counties: counties.filter((c) => c.points > 0).slice(0, 5).map(({ rank, name, slug, points }) => ({ rank, name, slug, points })),
-    players: playersTop.rows.slice(0, 5).map(({ rank, username, county, points }) => ({ rank, username, county, points })),
+    players: playersTop.rows.slice(0, 5).map(({ rank, username, avatar, county, points }) => ({ rank, username, avatar, county, points })),
     leaders,
   };
 }
@@ -97,18 +98,22 @@ const categoryLeaders = () => cached('leaders', async () => {
 });
 
 export async function publicProfile(username) {
-  const p = await one("select id, username, county_id, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
+  const p = await one("select id, username, county_id, avatar, role_badge, showcase, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
   if (!p) return null;
   const [stats, cats, streaks, badges, social] = await Promise.all([
     statsFor(p.id, p.county_id),
     many('select category_id as id, points, matches, wins, losses, draws, correct from player_category_statistics where profile_id = $1', [p.id]),
     many('select scope, current, best from player_streaks where profile_id = $1', [p.id]),
-    many('select a.name, a.description, a.threshold, pa.earned_at from player_achievements pa join achievements a on a.id = pa.achievement_id where pa.profile_id = $1 and a.is_active order by a.threshold', [p.id]),
+    many('select a.id, a.name, a.description, a.threshold, pa.earned_at from player_achievements pa join achievements a on a.id = pa.achievement_id where pa.profile_id = $1 and a.is_active order by a.threshold', [p.id]),
     many('select platform, handle, url, is_verified from social_accounts where profile_id = $1', [p.id]),
   ]);
   const county = countyById(p.county_id);
+  const points = { overall: stats.points, ...Object.fromEntries(cats.map((c) => [c.id, c.points])) };
+  const have = earned(points, badges.map((b) => b.id));
   return {
-    username: p.username, county: county.name, countySlug: county.slug, since: p.created_at, indexable: p.allow_indexing,
+    username: p.username, avatar: p.avatar, role: p.role_badge, earned: have,
+    showcase: p.showcase.filter((x) => have.includes(x)), // a voided match can take a trophy away again
+    county: county.name, countySlug: county.slug, since: p.created_at, indexable: p.allow_indexing,
     verified: social.some((s) => s.is_verified),
     social: p.show_social ? social.map((s) => ({ platform: s.platform, url: s.url, verified: s.is_verified })) : [],
     stats, categories: cats.map((c) => ({ ...c, ...rates(c) })), streaks, achievements: badges, _id: p.id,

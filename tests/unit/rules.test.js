@@ -14,7 +14,7 @@ describe('counties and categories', () => {
     expect(COUNTIES[20]).toMatchObject({ code: '021', name: "Murang'a", slug: 'muranga' });
     expect(COUNTIES[46]).toMatchObject({ code: '047', name: 'Nairobi' });
   });
-  it('has exactly five categories', () => expect(CATEGORIES).toHaveLength(5));
+  it('has six categories', () => expect(CATEGORIES).toHaveLength(6));
 });
 
 describe('social links', () => {

@@ -3,7 +3,13 @@ import { n } from '../lib/dom.js';
 import { categoryById } from '../../shared/game.js';
 
 const rank = (r) => (r ? `#${n(r)}` : '–');
-export function facts({ kind, data: d }) {
+export function facts(card) {
+  const f = full(card);
+  const short = { 'Correct answers': 'Correct', 'Points': 'Points', 'Won, lost, drawn': 'Won, lost, drawn' };
+  f.chips = f.rows.map(([k, v]) => [short[k] ?? k, String(v).replace(' of ', '/').replace('Friendly, unranked', 'Friendly').replace('General Knowledge', 'General')]);
+  return f;
+}
+function full({ kind, data: d }) {
   const cat = d.category && categoryById(d.category).name;
   switch (kind) {
     case 'match': return { title: { win: 'Victory', loss: 'Full time', draw: 'Draw' }[d.outcome], big: `${d.score}–${d.rival.score}`, under: `against ${d.rival.username}, ${d.rival.county}`, rows: [['Category', cat], ['Correct answers', `${d.correct} of 5`], d.mode === 'ranked' ? [`Points for ${d.county}`, `+${d.total}`] : ['Match', 'Friendly, unranked'], ...(d.mode === 'ranked' ? [['Winning streak', d.streak]] : [])] };
