@@ -109,7 +109,7 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await a.getByRole('button', { name: 'Review Answers' }).click();
   await expect(a.locator('.review > li')).toHaveCount(5);
 
-  for (const button of ['Download Match Result', 'Download Winning Streak']) {
+  for (const button of ['Download Match Card', 'Download Winning Streak']) {
     await a.getByRole('button', { name: button }).click();
     const box = a.locator('dialog');
     for (const back of ['Green', 'Black']) {
@@ -219,6 +219,11 @@ test('with nobody free, a guest practises against the computer', async ({ browse
   await expect(p.locator('.page')).toContainText('no points were counted');
   await expect(p.getByRole('button', { name: 'Report Player' })).toHaveCount(0);
   await snap(p, 'practice-result', true);
+  await p.getByRole('button', { name: 'Download Match Card' }).click();
+  await expect(p.locator('dialog').getByRole('button', { name: 'Download JPG' })).toBeEnabled({ timeout: 15000 });
+  const [card] = await Promise.all([p.waitForEvent('download'), p.locator('dialog').getByRole('button', { name: 'Download JPG' }).click()]);
+  if (shots) await card.saveAs(`${shots}/practice-card.jpg`);
+  await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
   await p.getByRole('button', { name: 'Play Again' }).click();
   await expect(p.locator('.versus')).toContainText('Computer player');
   expect(p.problems.filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
@@ -311,6 +316,10 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   const open = (name) => p.locator('.dash-nav').getByRole('button', { name }).click();
   await p.setViewportSize({ width: 390, height: 844 });
   for (const [t, file] of [['Overview', 'overview'], ['My character', 'look'], ['Trophies', 'trophies'], ['Matches', 'matches'], ['Share cards', 'cards'], ['Links', 'links'], ['Settings', 'settings']]) { await open(t); await p.waitForTimeout(500); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), t).toBeLessThanOrEqual(0); await snap(p, `phone-dash-${file}`, true); }
+  await open('Matches');
+  await p.locator('#history').getByRole('button', { name: 'Download' }).first().click();
+  await expect(p.locator('dialog').getByRole('button', { name: 'Download JPG' })).toBeEnabled({ timeout: 15000 });
+  await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
   await open('Overview'); await snap(p, 'phone-dash-top');
   await p.setViewportSize({ width: 1280, height: 900 });
   await open('My character');

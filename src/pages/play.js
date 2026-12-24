@@ -129,6 +129,7 @@ function finished() {
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
     <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : practice ? '' : html`<span class="tag">Friendly, unranked</span>`}</p></div>
     <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${practice ? '' : flag(o.county)}${o.county}</span></div></div></div>
+    <button class="btn primary big" data-act="card">Download Match Card</button>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
@@ -136,7 +137,7 @@ function finished() {
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
       <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Play Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
       ${practice ? '' : html`<button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
-      <button class="btn" data-act="card">Download Match Result</button><button class="btn" data-act="streakCard">Download Winning Streak</button>
+      <button class="btn" data-act="streakCard">Download Winning Streak</button>
       <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button>`}</div></div>
     <div id="review"></div></div>`);
   scrollTo(0, 0);
@@ -253,7 +254,11 @@ export default {
     rematch: () => send({ t: 'rematch' }),
     x: () => shareX(shareText(), resultUrl(result.slug)),
     wa: () => shareWhatsApp(shareText(), resultUrl(result.slug)),
-    card: () => cardDialog(async () => { const r = await api(`result/${result.slug}`); return r; }),
+    // Matches against the computer are not saved, so that card is made from the result on the screen.
+    card: () => cardDialog(result.slug ? () => api(`result/${result.slug}`) : () => {
+      const me = result.players[result.you], o = result.players[1 - result.you];
+      return { kind: 'match', data: { ...me, mode: result.mode, category: result.category, difficulty: result.difficulty, rival: { username: o.username, avatar: o.avatar, county: o.county, score: o.score } } };
+    }),
     streakCard: () => cardDialog(makeCard('streak')),
     async review() {
       const rows = await api(`match/${result.matchId}/review`);
