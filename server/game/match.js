@@ -4,6 +4,7 @@ import { sendTo, players } from './hub.js';
 import { pickQuestions } from '../questions/index.js';
 import { countyById } from '../../shared/counties.js';
 import { POINTS, COUNTDOWN_MS, RECONNECT_MS, QUESTIONS_PER_MATCH } from '../../shared/game.js';
+import { TIERS, need } from '../../shared/showcase.js';
 import { matchFinished } from '../rankings.js';
 import { createMatchShares } from '../share.js';
 
@@ -234,14 +235,15 @@ export class Match {
   async buildResults(abandoned) {
     const rows = await many(
       `select mp.profile_id as id, p.username, p.avatar, p.role_badge, mp.county_id, mp.answer_points, mp.bonus_points, mp.correct, mp.incorrect, mp.unanswered,
-         mp.outcome, mp.streak_after, mp.best_streak_after,
+         mp.outcome, mp.streak_after, mp.best_streak_after, st.points as all_points, pc.points as cat_points,
          (select 1 + count(*) from player_statistics x where x.points > st.points) as national_rank,
          (select 1 + count(*) from county_statistics x where x.points > cs.points) as county_rank,
          (select coalesce(json_agg(json_build_object('id', a.id, 'name', a.name) order by a.threshold), '[]') from player_achievements pa join achievements a on a.id = pa.achievement_id
            where pa.match_id = mp.match_id and pa.profile_id = mp.profile_id) as achievements
        from match_players mp join profiles p on p.id = mp.profile_id join county_statistics cs on cs.county_id = mp.county_id
        left join player_statistics st on st.profile_id = mp.profile_id
-       where mp.match_id = $1 order by mp.seat`, [this.id]);
+       left join player_category_statistics pc on pc.profile_id = mp.profile_id and pc.category_id = $2
+       where mp.match_id = $1 order by mp.seat`, [this.id, this.categoryId]);
     const ranked = this.mode === 'ranked';
     const list = rows.map((r) => ({
       id: r.id, username: r.username, avatar: r.avatar, role: r.role_badge, county: countyById(r.county_id).name, outcome: r.outcome, abandoned: abandoned.includes(r.id),
@@ -249,6 +251,7 @@ export class Match {
       correct: r.correct, incorrect: r.incorrect, unanswered: r.unanswered,
       streak: r.streak_after, bestStreak: r.best_streak_after,
       nationalRank: ranked ? r.national_rank : null, countyRank: ranked ? r.county_rank : null, achievements: r.achievements,
+      trophies: ranked ? [['overall', r.all_points], [this.categoryId, r.cat_points]].flatMap(([scope, now]) => TIERS.filter((t) => now >= need(scope, t) && now - r.answer_points - r.bonus_points < need(scope, t)).map((t) => `trophy/${scope}-${t}`)) : [],
     }));
     const slugs = await createMatchShares(this, list);
     return { list, slugs };

@@ -7,23 +7,25 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="preload" href="/fonts/inter-v1.woff2" as="font" type="font/woff2" crossorigin>
-    <!--head--><title>SmartyCounty</title><!--/head-->
+    <!--head--><title>County Battle</title><!--/head-->
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/src/styles/main.css">
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="bar" id="bar">
-      <a class="logo" href="/" aria-label="SmartyCounty home"><!--logo--></a>
+      <a class="logo" href="/" aria-label="County Battle home"><!--logo--></a>
       <nav class="links" id="links" aria-label="Main">
         <a href="/how-to-play">How to Play</a>
         <a href="/leaderboards">Leaderboards</a>
-        <a href="/me">My Stats</a>
+        <a href="/me">Dashboard</a>
+        <button type="button" class="theme-item" data-act="sound">Music and sounds</button>
         <button type="button" class="theme-item" data-act="theme">Light or dark mode</button>
       </nav>
       <div class="bar-end">
+        <button class="icon-btn sound-btn" type="button" data-act="sound" aria-label="Music and sounds" aria-pressed="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="cross" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
         <button class="icon-btn theme-btn" type="button" data-act="theme" aria-label="Switch between light and dark"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
-        <a class="btn small line" id="who" href="/join">Create Profile</a>
+        <a class="btn small line" id="who" href="/join">Register</a>
         <button class="icon-btn menu-btn" type="button" data-act="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
     </header>
@@ -34,9 +36,16 @@
         <div class="panel-gap" aria-hidden="true"></div>
       </section><!--/main--></main>
     <footer class="foot"><div class="wrap">
-      <p>SmartyCounty. 47 counties, one champion.</p>
+      <p>County Battle. 47 counties, one champion.</p>
       <nav aria-label="Footer"><a href="/leaderboards/streaks">Winning streaks</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
     </div></footer>
+    <nav class="dock" id="dock" aria-label="Main, on phones">
+      <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.500L12 4.500l8 7V20h-5.500v-5h-5v5H4z"/></svg>Home</a>
+      <a href="/leaderboards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7h4v7M10 20V5h4v15M15 20v-11h4v11M3.500 20h17"/></svg>Rankings</a>
+      <a class="dock-play" href="/" data-act="quickPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l9.500 9.500M19 4l-9.500 9.500M13 16l3-3M11 16l-3-3M15 14.500l4.500 4.500M9 14.500L4.500 19"/></svg>Play</a>
+      <a href="/how-to-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM9 9h6M9 12h4"/></svg>Rules</a>
+      <a href="/me" id="dock-me"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500a7.500 7.500 0 0 1 15 0"/></svg>Me</a>
+    </nav>
     <div id="toasts" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

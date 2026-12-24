@@ -1,9 +1,10 @@
 import { html, render, $, $$, toast, store } from './lib/dom.js';
 import { takeSessionFromUrl } from './lib/net.js';
 import { connect, listen } from './lib/live.js';
-import { state, loadMe } from './lib/state.js';
+import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
 import { avatar } from './lib/art.js';
+import { music, play, soundOn, toggleSound } from './lib/sound.js';
 import home from './pages/home.js';
 
 const main = $('#main');
@@ -38,11 +39,14 @@ async function show(first) {
     for (const [re, load] of ROUTES) { const m = re.exec(path); if (m) { found = await load(); params = m.groups ?? {}; break; } }
   } catch { if (mine === turn) toast('That page did not load. Check your connection.', { label: 'Try again', run: () => location.reload() }); return; }
   if (mine !== turn) return;
+  if (path !== '/play') music(path === '/admin' ? null : /^\/(me|join|u\/|r\/)/.test(path) ? 'sunset' : 'savanna');
   page?.leave?.();
   page = found;
-  if (!first) { document.title = `${found.title} | SmartyCounty`; if (path === '/') document.title = "SmartyCounty — Kenya's Smartest County Quiz Game"; }
+  if (!first) { document.title = `${found.title} | County Battle`; if (path === '/') document.title = "County Battle — Kenya's Smartest County Quiz Game"; }
   $('#links').classList.remove('open');
   $('.menu-btn').setAttribute('aria-expanded', 'false');
+  document.body.classList.toggle('in-play', path === '/play');
+  $$('#dock a').forEach((a) => (!a.dataset.act && (a.pathname === '/' ? path === '/' : path.startsWith(a.pathname)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $$('#links a').forEach((a) => (path.startsWith(a.pathname) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   try { await found.render(main, params, new URLSearchParams(location.search)); } catch (e) {
     if (mine !== turn) return;
@@ -68,11 +72,16 @@ const shared = {
     paintBar();
   },
   reload: () => location.reload(),
+  // The big Play button on phones uses the last category and level.
+  async quickPlay() { const { ensurePlayer } = await import('./lib/guest.js'); if (await ensurePlayer()) await go(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
+  sound() { const on = toggleSound(); paintSound(); toast(on ? 'Music and sounds are on.' : 'Music and sounds are off.'); },
 };
+const paintSound = () => $$('[data-act=sound]').forEach((b) => { b.setAttribute('aria-pressed', soundOn()); b.classList.toggle('muted-sound', !soundOn()); });
 const paintBar = () => { $('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#F2F5EE' : '#080D14'; };
 
 // One listener for every button and link on the site.
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('button, .btn') && !e.target.closest('.answer')) play('tap', 0.5);
   const b = e.target.closest('[data-act]');
   if (b && !b.disabled) {
     const fn = page?.actions?.[b.dataset.act] ?? shared[b.dataset.act];
@@ -95,12 +104,13 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('me', () => {
   const p = state.me?.profile, who = $('#who');
   who.href = p ? '/me' : '/join';
-  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Create Profile</span>`);
+  render($('#dock-me'), html`${p ? avatar(p.avatar, 26) : html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500a7.500 7.500 0 0 1 15 0"/></svg>`}Me`);
+  render(who, p ? html`${avatar(p.avatar, 26)}<span>${p.username}</span>` : html`<span>Register</span>`);
 });
 listen((m) => {
   if (m.t === 'matched' && location.pathname !== '/play') go('/play');
   if (m.t === 'invited') toast(`${m.from} challenges you to ${categoryById(m.category).name}.`, { label: 'Play', run: () => go(`/c/${m.code}`) });
-  if (m.t === 'replaced') toast('SmartyCounty is open in another tab.', { label: 'Use this one', run: () => location.reload() });
+  if (m.t === 'replaced') toast('County Battle is open in another tab.', { label: 'Use this one', run: () => location.reload() });
   if (m.t === 'restarting') toast('The game server is restarting. You will reconnect in a moment.');
 });
 
@@ -108,6 +118,7 @@ const back = takeSessionFromUrl();
 if (back?.error) toast(back.error);
 if (back?.ok) store.set('county', null);
 paintBar();
+paintSound();
 show(true);
 loadMe().catch(() => {});
 connect();

@@ -1,5 +1,4 @@
 // What players can put on their profile, and what each trophy takes to earn.
-export const ANIMALS = { lion: 'Lion', elephant: 'Elephant', rhino: 'Rhino', buffalo: 'Buffalo', leopard: 'Leopard', cheetah: 'Cheetah', giraffe: 'Giraffe', zebra: 'Zebra', hippo: 'Hippo', crocodile: 'Crocodile', flamingo: 'Flamingo', ostrich: 'Ostrich', warthog: 'Warthog', wildebeest: 'Wildebeest', colobus: 'Colobus monkey', bongo: 'Mountain bongo', turtle: 'Sea turtle', roller: 'Lilac-breasted roller', hyena: 'Spotted hyena', dikdik: 'Dik-dik' };
 export const ROLES = { 'content-creator': 'Content creator', teacher: 'Teacher', student: 'Student', gamer: 'Gamer', 'football-fan': 'Football fan', techie: 'Techie', artist: 'Artist', 'music-lover': 'Music lover', bookworm: 'Bookworm', farmer: 'Farmer', traveller: 'Traveller', runner: 'Runner', scientist: 'Scientist' };
 export const TIERS = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'champion'];
 const OVERALL = [30, 100, 300, 1000, 3000, 10000], CATEGORY = [15, 60, 200, 600, 2000, 6000];

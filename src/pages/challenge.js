@@ -2,13 +2,14 @@ import { html, render } from '../lib/dom.js';
 import { api, cfg } from '../lib/net.js';
 import { live, listen, send } from '../lib/live.js';
 import { state, loadMe } from '../lib/state.js';
+import { ensurePlayer } from '../lib/guest.js';
 import { copy, shareWhatsApp, shareX } from '../lib/share.js';
 import { categoryById } from '../../shared/game.js';
 import '../styles/play.css';
 
 let off, code, info;
 const url = () => `${cfg.url}/c/${code}`;
-const message = () => `I challenge you to a ${categoryById(info.category).name} battle on SmartyCounty. Can your county beat ${state.me.profile.county}?`;
+const message = () => `I challenge you to a ${categoryById(info.category).name} battle on County Battle. Can your county beat ${state.me.profile.county}?`;
 const level = (d) => (d === 'advanced' ? 'Advanced' : 'Standard');
 
 export default {
@@ -18,7 +19,7 @@ export default {
     [info] = await Promise.all([api(`challenge/${encodeURIComponent(code)}`), loadMe()]);
     const what = `${categoryById(info.category).name}, ${level(info.difficulty)}`;
     if (!info.open) return render(el, html`<div class="narrow stage center"><h1>This challenge has ended</h1><p class="muted">Challenges last 24 hours and can be played once.</p><div><a class="btn primary" href="/">Start a new one</a></div></div>`);
-    if (!state.me?.profile) return render(el, html`<div class="narrow stage center"><p class="eyebrow">You have been challenged</p><h1>${info.from} from ${info.county} wants to play you</h1><p class="muted">${what}. Five questions. Friendly matches do not change the leaderboards.</p><div><a class="btn primary big" href="/join?next=c-${code}">Accept the challenge</a></div></div>`);
+    if (!state.me?.profile) return render(el, html`<div class="narrow stage center"><p class="eyebrow">You have been challenged</p><h1>${info.from} from ${info.county} wants to play you</h1><p class="muted">${what}. Five questions. Friendly matches do not change the leaderboards.</p><div><button class="btn primary big" data-act="accept">Accept the challenge</button></div></div>`);
     const mine = info.from === state.me.profile.username;
     render(el, html`<div class="narrow stage center"><div class="finding"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="13 10" stroke-linecap="round"/></svg></div>
       <h1>${mine ? 'Waiting for your friend' : `Waiting for ${info.from}`}</h1><p class="muted">${what}. Keep this page open. The match starts when you are both here.</p>
@@ -32,5 +33,5 @@ export default {
     if (live.ready) enter();
   },
   leave() { off?.(); off = null; if (!location.pathname.startsWith('/play')) send({ t: 'leave_queue' }); },
-  actions: { wa: () => shareWhatsApp(message(), url()), x: () => shareX(message(), url()), copy: () => copy(url()) },
+  actions: { accept: async () => { if (await ensurePlayer()) await (await import('../main.js')).go(`/c/${code}`, { replace: true }); }, wa: () => shareWhatsApp(message(), url()), x: () => shareX(message(), url()), copy: () => copy(url()) },
 };

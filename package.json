@@ -1,9 +1,9 @@
 {
-  "name": "smartycounty",
+  "name": "countybattle",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "SmartyCounty - 47 Counties. One Champion. Real-time quiz battles between Kenya's counties.",
+  "description": "County Battle - 47 Counties. One Champion. Real-time quiz battles between Kenya's counties.",
   "engines": {
     "node": ">=22"
   },
@@ -22,6 +22,7 @@
     "countries-list": "^3.4.1",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
+    "sharp": "^0.35.6",
     "ws": "^8.23.4"
   },
   "devDependencies": {

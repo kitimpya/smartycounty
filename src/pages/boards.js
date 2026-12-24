@@ -95,7 +95,7 @@ export const county = {
     const draw = async () => {
       const c = await api(`county/${slug}`, { auth: false }), o = c.overall;
       if (off === null) return;
-      document.title = `${c.name} County | SmartyCounty`;
+      document.title = `${c.name} County | County Battle`;
       render(el, html`<div class="wrap page stack-l"><div><p class="muted">County ${c.code}</p><h1>${c.name}</h1><p class="lead" style="margin:0">${o.points ? `Number ${o.rank} of 47 in Kenya` : 'No points yet. Be the first to score.'}</p></div>
         <dl class="tiles"><div><dt>Points</dt><dd>${n(o.points)}</dd></div><div><dt>Played</dt><dd>${n(o.matches)}</dd></div><div><dt>Won</dt><dd>${n(o.wins)}</dd></div><div><dt>Lost</dt><dd>${n(o.losses)}</dd></div><div><dt>Drawn</dt><dd>${n(o.draws)}</dd></div><div><dt>Win rate</dt><dd>${o.winRate}%</dd></div><div><dt>Accuracy</dt><dd>${o.accuracy}%</dd></div></dl>
         <div class="boards" style="padding:0"><div class="patch"><h2>Categories</h2><ol class="mini">${c.categories.map((k) => html`<li><span class="rank num">${k.points ? k.rank : '–'}</span><a href="/category/${categoryById(k.category).slug}">${categoryById(k.category).name}</a><b class="num">${n(k.points)}</b></li>`)}</ol></div>

@@ -98,14 +98,14 @@ const categoryLeaders = () => cached('leaders', async () => {
 });
 
 export async function publicProfile(username) {
-  const p = await one("select id, username, county_id, avatar, role_badge, showcase, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
+  const p = await one("select id, username, county_id, avatar, role_badge, showcase, website, website_paid_at, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
   if (!p) return null;
   const [stats, cats, streaks, badges, social] = await Promise.all([
     statsFor(p.id, p.county_id),
     many('select category_id as id, points, matches, wins, losses, draws, correct from player_category_statistics where profile_id = $1', [p.id]),
     many('select scope, current, best from player_streaks where profile_id = $1', [p.id]),
     many('select a.id, a.name, a.description, a.threshold, pa.earned_at from player_achievements pa join achievements a on a.id = pa.achievement_id where pa.profile_id = $1 and a.is_active order by a.threshold', [p.id]),
-    many('select platform, handle, url, is_verified from social_accounts where profile_id = $1', [p.id]),
+    many('select platform, handle, url, is_verified from social_accounts where profile_id = $1 order by created_at', [p.id]),
   ]);
   const county = countyById(p.county_id);
   const points = { overall: stats.points, ...Object.fromEntries(cats.map((c) => [c.id, c.points])) };
@@ -116,6 +116,7 @@ export async function publicProfile(username) {
     county: county.name, countySlug: county.slug, since: p.created_at, indexable: p.allow_indexing,
     verified: social.some((s) => s.is_verified),
     social: p.show_social ? social.map((s) => ({ platform: s.platform, url: s.url, verified: s.is_verified })) : [],
+    website: p.website_paid_at ? p.website : null,
     stats, categories: cats.map((c) => ({ ...c, ...rates(c) })), streaks, achievements: badges, _id: p.id,
   };
 }

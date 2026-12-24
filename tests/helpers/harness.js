@@ -48,6 +48,7 @@ export async function startAuth(db, port) {
     res.setHeader('content-type', 'application/json');
     if (req.url.endsWith('/jwks.json')) return res.end(JSON.stringify({ keys: [jwk] }));
     if (req.url.startsWith('/auth/v1/signup')) { const id = await newUser(); return res.end(JSON.stringify({ access_token: await sign(id), refresh_token: 'r-' + id, expires_in: 3600 })); }
+    if (req.url.startsWith('/auth/v1/user') && req.method === 'PUT') return res.end('{}'); // an email link would be sent here
     res.statusCode = 404;
     return res.end('{}');
   });
@@ -61,6 +62,25 @@ export async function startServer({ port, databaseUrl, supabaseUrl, env = {} }) 
   return { url: `http://localhost:${port}`, stop: () => new Promise((r) => { child.removeAllListeners('exit'); child.on('exit', r); child.kill('SIGTERM'); }) };
 }
 
+// Stands in for Paystack. Orders stay unpaid until a test calls pay().
+export async function startPaystack(port) {
+  const orders = new Map();
+  const server = createServer(async (req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.headers.authorization !== 'Bearer sk_test_pretend') { res.statusCode = 401; return res.end('{"status":false,"message":"Invalid key"}'); }
+    if (req.url === '/transaction/initialize') {
+      let raw = ''; for await (const c of req) raw += c;
+      const o = JSON.parse(raw); orders.set(o.reference, { ...o, status: 'ongoing' });
+      return res.end(JSON.stringify({ status: true, data: { authorization_url: `http://localhost:${port}/pay/${o.reference}`, reference: o.reference } }));
+    }
+    const o = orders.get(req.url.split('/').pop());
+    if (!o) { res.statusCode = 404; return res.end('{"status":false,"message":"Not found"}'); }
+    return res.end(JSON.stringify({ status: true, data: { reference: o.reference, status: o.status, amount: o.amount, currency: o.currency, channel: 'mobile_money' } }));
+  });
+  await new Promise((r) => server.listen(port, r));
+  return { orders, url: `http://localhost:${port}`, close: () => server.close() };
+}
+
 // A player with no browser: signs up, connects and plays by rule.
 export async function makePlayer(app, auth, { name, countyId, token, ip = '10.0.0.' + Math.floor(Math.random() * 250) }) {
   const id = token ? null : await auth.newUser();
@@ -70,7 +90,7 @@ export async function makePlayer(app, auth, { name, countyId, token, ip = '10.0.
     return { status: r.status, data: await r.json().catch(() => null) };
   };
   if (id) {
-    const r = await call('profile', { method: 'POST', body: { url: `https://x.com/${name}`, countyId } });
+    const r = await call('profile', { method: 'POST', body: { username: name, countyId } });
     if (r.status !== 200) throw new Error(`profile: ${JSON.stringify(r)}`);
     name = r.data.username;
     var profileId = r.data.id;

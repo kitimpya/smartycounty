@@ -1,7 +1,8 @@
 import { html, render, $, $$, n, toast } from '../lib/dom.js';
 import { api } from '../lib/net.js';
 import { live, listen } from '../lib/live.js';
-import { state, prefs, loadMe } from '../lib/state.js';
+import { ensurePlayer } from '../lib/guest.js';
+import { state, prefs } from '../lib/state.js';
 import { comboBox, wireCombo } from '../lib/combo.js';
 import { ICONS } from '../lib/icons.js';
 import { avatar } from '../lib/art.js';
@@ -24,27 +25,26 @@ async function refresh(el) {
   $$('.cat small').forEach((s) => render(s, leader(s.dataset.id)));
 }
 
-async function begin(where) {
+async function begin() {
   if (!prefs.county) { $('#county').focus(); toast('Choose your county first.'); return null; }
-  await loadMe();
-  const { go } = await import('../main.js');
-  if (!state.me?.profile) { go(`/join?next=${where}`); return null; }
-  return go;
+  if (!(await ensurePlayer())) return null;
+  return (await import('../main.js')).go;
 }
 
 export default {
-  title: 'SmartyCounty',
+  title: 'County Battle',
   async render(el) {
     render(el, html`<section class="hero wrap">
       <p class="eyebrow">47 Counties. One Champion.</p>
       <h1>Which county is the smartest in <span class="stitched">Kenya?</span></h1>
       <p class="lead">Battle a real person in a five-question quiz and earn points for your county.</p>
       <div class="play hem"><div class="inner">
-        <div class="field"><label for="county">Your county</label>${comboBox(prefs.county, !!state.me?.profile)}<p class="help" id="county-help" ${state.me?.profile ? '' : html`hidden`}>You play for this county. You can change it in <a class="text-link" href="/me">My Stats</a>.</p></div>
+        <div class="field"><label for="county">Your county</label>${comboBox(prefs.county, !!state.me?.profile)}<p class="help" id="county-help" ${state.me?.profile ? '' : html`hidden`}>You play for this county. You can change it in <a class="text-link" href="/me">your dashboard</a>.</p></div>
         <div class="field"><p class="label" id="cat-label">Category</p>
           <div class="cats" role="radiogroup" aria-labelledby="cat-label">${CATEGORIES.map((c) => html`<button type="button" class="cat" role="radio" aria-checked="${c.id === prefs.category}" data-act="category" data-id="${c.id}">${ICONS[c.id]}<b>${c.name}</b><small data-id="${c.id}">${leader(c.id)}</small></button>`)}</div></div>
         <div class="toggle" role="radiogroup" aria-label="Difficulty">${levels.map(([id, name, sub]) => html`<button type="button" role="radio" aria-checked="${id === prefs.difficulty}" data-act="level" data-id="${id}">${name}<small>${sub}</small></button>`)}</div>
         <div class="stack"><button class="btn primary big" data-act="play">Play a Stranger</button><button class="btn wide" data-act="friend">Challenge a Friend</button></div>
+        <p class="help" id="guest-note" style="text-align:center" ${state.me?.profile ? html`hidden` : ''}>No sign-up needed. We give you a name and a character, and you can <a class="text-link" href="/join">register</a> any time.</p>
         <p class="online" id="online" aria-live="off">${online()}</p>
       </div></div></section>
       <section class="boards wrap" aria-label="Leaderboards">
@@ -52,7 +52,7 @@ export default {
         <div class="patch"><div class="board-head"><h2>Individual Leaderboard</h2><a class="text-link" href="/leaderboards/players">View All</a></div><div id="home-players">${data ? playerRows(data.players) : html`<p class="empty">Loading</p>`}</div></div>
       </section>`);
     wireCombo(el, prefs.county, (id) => { prefs.county = id; });
-    onMe = () => { if (state.me?.profile && $('#county-help')) { $('#county').disabled = true; $('#county').value = state.me.profile.county; $('#county-help').hidden = false; } };
+    onMe = () => { if ($('#guest-note')) $('#guest-note').hidden = !!state.me?.profile; if (state.me?.profile && $('#county-help')) { $('#county').disabled = true; $('#county').value = state.me.profile.county; $('#county-help').hidden = false; } };
     document.addEventListener('me', onMe);
     off = listen((m) => {
       if (m.t === 'online' || m.t === 'hello') render($('#online'), online());
@@ -64,9 +64,9 @@ export default {
   actions: {
     category(b) { prefs.category = b.dataset.id; $$('.cat').forEach((c) => c.setAttribute('aria-checked', c === b)); },
     level(b) { prefs.difficulty = b.dataset.id; $$('.toggle [role=radio]').forEach((c) => c.setAttribute('aria-checked', c === b)); },
-    async play() { (await begin('play'))?.(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
+    async play() { (await begin())?.(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
     async friend() {
-      const go = await begin('friend');
+      const go = await begin();
       if (!go) return;
       const { code } = await api('challenge', { method: 'POST', body: { category: prefs.category, difficulty: prefs.difficulty } });
       go(`/c/${code}`);

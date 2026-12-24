@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSocialUrl, usernameFrom } from '../../shared/social.js';
+import { parseSocialUrl, parseWebsite, siteName, usernameFrom } from '../../shared/social.js';
 import { COUNTIES } from '../../shared/counties.js';
 import { CATEGORIES } from '../../shared/game.js';
 import { MATH } from '../../server/questions/math.js';
@@ -17,6 +17,11 @@ describe('counties and categories', () => {
   it('has six categories', () => expect(CATEGORIES).toHaveLength(6));
 });
 
+describe('website links', () => {
+  it.each([['www.Kiti.co.ke', 'https://www.kiti.co.ke'], ['http://shop.example.com/a?b=1', 'https://shop.example.com/a?b=1']])('accepts %s', (a, b) => expect(parseWebsite(a)).toBe(b));
+  it.each(['', 'hello', 'javascript:alert(1)', 'data:text/html,x', 'https://localhost', 'https://10.0.0.1', 'https://me:pw@x.com', 'https://x.com:8080', 'https://<b>.com', 'ftp://x.com'])('refuses %s', (a) => expect(() => parseWebsite(a)).toThrow());
+  it('names the site', () => expect(siteName('https://www.kiti.co.ke/x')).toBe('kiti.co.ke'));
+});
 describe('social links', () => {
   it.each([
     ['https://x.com/MathKing254', 'x', 'MathKing254'], ['twitter.com/MathKing254?s=21', 'x', 'MathKing254'], ['https://www.instagram.com/nyeri.quiz/', 'instagram', 'nyeri.quiz'],

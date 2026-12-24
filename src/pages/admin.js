@@ -3,10 +3,18 @@ import { api, download, save } from '../lib/net.js';
 import { state, loadMe } from '../lib/state.js';
 import { CATEGORIES, categoryById } from '../../shared/game.js';
 import { countyById } from '../../shared/counties.js';
+import { avatar } from '../lib/art.js';
+import { DI, dashFrame, dashHead, markTab, stat, bars, wireBars, labelCells } from '../lib/dash.js';
 import { sudokuGrid } from '../lib/question.js';
 import '../styles/play.css';
 
-const TABS = [['overview', 'Overview'], ['questions', 'Questions'], ['generated', 'Generated questions'], ['reports', 'Reports and appeals'], ['players', 'Players'], ['matches', 'Matches'], ['settings', 'Settings'], ['audit', 'Audit log']];
+const GROUPS = (c = {}) => [
+  ['Main menu', [['overview', 'Overview', DI.grid], ['players', 'Players', DI.people, c.verifications], ['matches', 'Matches', DI.swords, c.flagged], ['payments', 'Payments', DI.cash]]],
+  ['Content', [['questions', 'Questions', DI.help, c.pending], ['generated', 'Generated questions', DI.spark], ['reports', 'Reports and appeals', DI.flag, (c.player_reports ?? 0) + (c.question_reports ?? 0) + (c.appeals ?? 0)]]],
+  ['General', [['settings', 'Settings', DI.cog], ['audit', 'Audit log', DI.list]]],
+];
+const TITLES = { overview: ['Overview', 'Everything happening on County Battle right now.'], players: ['Players', 'Find, verify, rename or suspend a player.'], matches: ['Matches', 'A flag is a reason to look, not proof. Voiding takes back all points from a match.'], payments: ['Payments', 'Website links sold through Paystack.'], questions: ['Questions', 'Your question bank.'], generated: ['Generated questions', 'Made fresh for each match, with calculated answers. Check that a few read well.'], reports: ['Reports and appeals', 'What players have told you.'], settings: ['Settings', 'Game rules, categories and achievements.'], audit: ['Audit log', 'Every change an admin has made.'] };
+let measure = 'matches', overviewRows = [];
 let tab = 'overview', f = {}, timer, items = [];
 const when = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const cat = (id) => categoryById(id)?.name ?? id;
@@ -19,14 +27,25 @@ const pages = (total) => (total > 25 ? html`<div class="pager"><button class="bt
 
 const VIEWS = {
   async overview() {
-    const d = await api('admin/overview'), c = d.counts, h = d.health, top = Math.max(1, ...d.days.map((x) => x.matches));
-    const jobs = [['flagged', 'flagged matches', 'matches'], ['player_reports', 'player reports', 'reports'], ['question_reports', 'question reports', 'reports'], ['appeals', 'appeals', 'reports'], ['verifications', 'profiles to verify', 'players'], ['pending', 'questions to review', 'questions']].filter(([k]) => c[k]);
-    return html`<dl class="tiles"><div><dt>Online now</dt><dd>${n(d.online)}</dd></div><div><dt>Live matches</dt><dd>${d.live.length}</dd></div><div><dt>In the queue</dt><dd>${d.queue.length}</dd></div><div><dt>Players</dt><dd>${n(c.players)}</dd></div><div><dt>Active questions</dt><dd>${n(c.questions)}</dd></div></dl>
-      <div class="patch stack"><h2>To do</h2>${jobs.length ? html`<div class="row">${jobs.map(([k, t, go]) => html`<button class="btn small" data-act="tab" data-id="${go}">${n(c[k])} ${t}</button>`)}</div>` : html`<p class="muted">Nothing is waiting for you.</p>`}</div>
-      <div class="patch stack"><h2>Last 14 days</h2>${table(['Day', 'Matches', '', 'Players online', 'New profiles'], [...d.days].reverse().map((x) => html`<tr>${td(x.day)}<td class="l">${n(x.matches)}</td><td class="l" style="width:40%"><div class="meter" style="margin:0"><i style="width:${(x.matches / top) * 100}%"></i></div></td><td class="l">${n(x.visitors)}</td><td class="l">${n(x.joined)}</td></tr>`))}</div>
-      <div class="patch stack"><h2>Live matches</h2>${table(['Players', 'Category', 'Type', 'Stage'], d.live.map((m) => html`<tr>${td(m.players.map((p) => `${p.username} ${p.score}`).join(' v '))}${td(`${cat(m.category)}, ${m.difficulty}`)}${td(m.mode)}${td(m.question ? `Question ${m.question}` : m.state)}</tr>`), 'No matches are being played.')}</div>
-      <div class="patch stack"><h2>Matchmaking queue</h2>${table(['Player', 'County', 'Category', 'Waiting'], d.queue.map((q) => html`<tr>${td(q.username)}${td(q.county)}${td(`${cat(q.category)}, ${q.difficulty}`)}${td(`${q.seconds} s`)}</tr>`), 'Nobody is waiting.')}</div>
-      <div class="patch stack"><h2>Health</h2><dl class="sum"><div><dt>Database reply time</dt><dd>${h.databaseMs} ms</dd></div><div><dt>Database size</dt><dd>${(h.databaseSize / 1048576).toFixed(1)} MB</dd></div><div><dt>Database connections</dt><dd>${h.connections.total} open, ${h.connections.waiting} waiting</dd></div><div><dt>Server memory</dt><dd>${(h.memory / 1048576).toFixed(0)} MB</dd></div><div><dt>Server running for</dt><dd>${Math.floor(h.uptime / 3600)} h ${Math.floor((h.uptime % 3600) / 60)} min</dd></div></dl></div>`;
+    const d = await api('admin/overview'), c = d.counts, h = d.health, today = d.days.at(-1), before = d.days.at(-2);
+    for (const [id, count] of [['players', c.verifications], ['matches', c.flagged], ['questions', c.pending], ['reports', c.player_reports + c.question_reports + c.appeals]]) { const b = $(`.dash-nav [data-id=${id}]`); if (b) { b.querySelector('b')?.remove(); if (count) b.insertAdjacentHTML('beforeend', `<b>${n(count)}</b>`); } }
+    const jobs = [['flagged', 'Flagged matches', 'matches', DI.swords], ['player_reports', 'Player reports', 'reports', DI.flag], ['question_reports', 'Question reports', 'reports', DI.help], ['appeals', 'Appeals', 'reports', DI.people], ['verifications', 'Profiles to verify', 'players', DI.person], ['pending', 'Questions to review', 'questions', DI.list]];
+    const date = (x, o) => new Date(`${x}T12:00:00`).toLocaleDateString('en-GB', o), KEY = { matches: 'matches', visitors: 'players online', joined: 'new players' };
+    overviewRows = d.days.map((x) => ({ label: date(x.day, { day: 'numeric' }), full: date(x.day, { weekday: 'long', day: 'numeric', month: 'long' }), value: x[measure], more: Object.entries(KEY).filter(([k]) => k !== measure).map(([k, t]) => [t[0].toUpperCase() + t.slice(1), n(x[k])]) }));
+    return html`<div class="stats">${stat({ main: true, icon: DI.people, title: 'Online now', sub: `${n(d.live.length)} live match${d.live.length === 1 ? '' : 'es'}, ${n(d.queue.length)} in the queue`, value: n(d.online), chip: `${n(today.visitors)} today`, foot: ['See players', 'players'] })}
+        ${stat({ icon: DI.swords, title: 'Matches today', sub: `${n(before.matches)} yesterday`, value: n(today.matches), foot: ['Review matches', 'matches'] })}
+        ${stat({ icon: DI.cash, title: 'Website sales', sub: `${n(c.sales)} link${c.sales === 1 ? '' : 's'} at Ksh 149`, value: `Ksh ${n(c.income)}`, foot: ['See payments', 'payments'] })}</div>
+      <div class="dash-two"><section class="patch stack"><h2>To do</h2><div class="wallet">${jobs.map(([k, t, go, i]) => html`<button type="button" class="wallet-item" data-act="tab" data-id="${go}"><span>${i}${t}</span><b class="num">${n(c[k])}</b><small class="${c[k] ? 'wait' : 'ok'}">${c[k] ? 'Waiting for you' : 'All clear'}</small></button>`)}</div></section>
+        <section class="patch stack" id="chart-box"><div class="row between"><div><h2>Last 14 days</h2><p class="chart-total num">${n(overviewRows.reduce((t, r) => t + r.value, 0))}</p></div><div class="pills" role="group" aria-label="Show">${[['matches', 'Matches'], ['joined', 'New players'], ['visitors', 'Online']].map(([id, t]) => html`<button type="button" data-act="measure" data-id="${id}" aria-pressed="${id === measure}">${t}</button>`)}</div></div>${bars(overviewRows, KEY[measure])}</section></div>
+      <section class="patch stack"><h2>Live matches</h2>${table(['Players', 'Category', 'Type', 'Stage'], d.live.map((m) => html`<tr>${td(m.players.map((p) => `${p.username} ${p.score}`).join(' v '))}${td(`${cat(m.category)}, ${m.difficulty}`)}${td(m.mode)}${td(m.question ? `Question ${m.question}` : m.state)}</tr>`), 'No matches are being played.')}</section>
+      <section class="patch stack"><h2>Matchmaking queue</h2>${table(['Player', 'County', 'Category', 'Waiting'], d.queue.map((q) => html`<tr>${td(q.username)}${td(q.county)}${td(`${cat(q.category)}, ${q.difficulty}`)}${td(`${q.seconds} s`)}</tr>`), 'Nobody is waiting.')}</section>
+      <section class="patch stack"><h2>Health</h2><dl class="sum"><div><dt>Players</dt><dd>${n(c.players)}</dd></div><div><dt>Active questions</dt><dd>${n(c.questions)}</dd></div><div><dt>Database reply time</dt><dd>${h.databaseMs} ms</dd></div><div><dt>Database size</dt><dd>${(h.databaseSize / 1048576).toFixed(1)} MB</dd></div><div><dt>Database connections</dt><dd>${h.connections.total} open, ${h.connections.waiting} waiting</dd></div><div><dt>Server memory</dt><dd>${(h.memory / 1048576).toFixed(0)} MB</dd></div><div><dt>Server running for</dt><dd>${Math.floor(h.uptime / 3600)} h ${Math.floor((h.uptime % 3600) / 60)} min</dd></div></dl></section>`;
+  },
+  async payments() {
+    const rows = await api(`admin/payments?${new URLSearchParams(f)}`);
+    items = rows;
+    return html`<div class="filters"><select class="input" data-f="show" aria-label="Show">${opts([['paid', 'Paid'], ['all', 'All, with unfinished ones']], f.show ?? 'paid')}</select></div>
+      <div class="patch stack">${table(['Player', 'Website', 'Amount', 'Status', 'When', ''], rows.map((r) => html`<tr>${td(r.username ? html`<a href="/u/${r.username}">${r.username}</a>` : 'Deleted player')}${td(html`<span style="overflow-wrap:anywhere">${r.website}</span>`)}${td(`Ksh ${n(r.amount)}`)}${td(html`<span class="tag ${{ paid: 'good', failed: 'bad' }[r.status] ?? ''}">${{ paid: 'Paid', failed: 'Failed' }[r.status] ?? 'Not finished'}</span><span class="sub">${r.reference}</span>`)}${td(when(r.at))}<td>${r.status === 'paid' && r.shown ? html`<button class="btn small danger" data-act="hideSite" data-id="${r.profile_id}">Remove link</button>` : ''}</td></tr>`), 'No payments yet.')}${pages(rows[0]?.total ?? 0)}</div>`;
   },
   async questions() {
     const d = await api(`admin/questions?${new URLSearchParams(f)}`);
@@ -38,7 +57,7 @@ const VIEWS = {
   },
   async generated() {
     const rows = await api(`admin/questions/generated?${new URLSearchParams(f)}`);
-    return html`<p class="muted">These are made fresh for each match, and the answer is calculated or taken from reference data. Look through a few to check they read well.</p><div class="filters"><select class="input" data-f="category" aria-label="Category">${opts(CATS, f.category ?? 'math')}</select><select class="input" data-f="difficulty" aria-label="Level">${opts([['standard', 'Standard'], ['advanced', 'Advanced']], f.difficulty)}</select><button class="btn" data-act="again">Make more</button></div>
+    return html`<div class="filters"><select class="input" data-f="category" aria-label="Category">${opts(CATS, f.category ?? 'math')}</select><select class="input" data-f="difficulty" aria-label="Level">${opts([['standard', 'Standard'], ['advanced', 'Advanced']], f.difficulty)}</select><button class="btn" data-act="again">Make more</button></div>
       <div class="patch"><ol class="review">${rows.map((q) => html`<li class="stack" style="gap:6px"><h3>${q.text}</h3>${q.type === 'sudoku' ? sudokuGrid(q.payload) : ''}<p>${q.options.map((o, i) => html`${i ? ', ' : ''}${i === q.correct ? html`<b class="up">${o}</b>` : o}`)}</p><p class="muted">${q.explanation} ${q.seconds} seconds.</p></li>`)}</ol></div>`;
   },
   async reports() {
@@ -57,7 +76,7 @@ const VIEWS = {
   async matches() {
     const rows = await api(`admin/matches?${new URLSearchParams({ show: 'flagged', ...f })}`);
     const FLAGS = { very_fast_answers: 'Very fast answers', machine_like_timing: 'Machine-like timing', same_network_and_device: 'Same network and device type' };
-    return html`<div class="filters"><select class="input" data-f="show" aria-label="Show">${opts([['flagged', 'Flagged, not reviewed'], ['all', 'All matches']], f.show ?? 'flagged')}</select></div><p class="muted">A flag is a reason to look, not proof. Voiding takes back all points from the match and rebuilds both streaks.</p>
+    return html`<div class="filters"><select class="input" data-f="show" aria-label="Show">${opts([['flagged', 'Flagged, not reviewed'], ['all', 'All matches']], f.show ?? 'flagged')}</select></div>
       <div class="patch stack">${table(['When', 'Players', 'Category', 'Flags', ''], rows.map((m) => html`<tr>${td(html`${when(m.at)}<span class="sub">${m.mode}, ${m.status}</span>`)}${td(m.players.map((p) => html`<div>${p.username} (${countyById(p.countyId).name}) <b>${p.score}</b><span class="sub">${p.avgMs ? `${(p.avgMs / 1000).toFixed(1)} s average answer` : 'No answers'}</span></div>`))}${td(`${cat(m.category)}, ${m.difficulty}`)}${td(m.flags.map((x) => FLAGS[x] ?? x).join(', ') || 'None')}<td>${['completed', 'abandoned'].includes(m.status) ? html`<div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${m.flags.length && !m.reviewed ? html`<button class="btn small" data-act="clear" data-id="${m.id}">Looks fine</button>` : ''}<button class="btn small danger" data-act="void" data-id="${m.id}">Void</button></div>` : ''}</td></tr>`), 'Nothing to review.')}</div>`;
   },
   async settings() {
@@ -75,9 +94,13 @@ const VIEWS = {
 let turn = 0;
 async function draw(quiet) {
   const mine = ++turn;
-  if (!quiet) render($('#panel'), html`<p class="loading">Loading</p>`);
+  const head = dashHead(...TITLES[tab]);
+  if (!quiet) render($('#panel'), html`${head}<p class="loading">Loading</p>`);
   const out = await VIEWS[tab]().catch((e) => html`<p class="empty">${e.message}</p>`);
-  if (mine === turn && $('#panel')) render($('#panel'), out);
+  if (mine !== turn || !$('#panel')) return;
+  render($('#panel'), html`${head}${out}`);
+  labelCells($('#panel'));
+  if (tab === 'overview' && $('#chart-box')) wireBars($('#chart-box'), overviewRows, measure === 'joined' ? 'new players' : measure === 'visitors' ? 'players online' : 'matches');
 }
 const search = debounce((e) => { f = { ...f, q: e.target.value, page: 1 }; draw(true).then(() => { const i = $('[data-f=q]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }); }, 350);
 const onInput = (e) => { if (e.target.dataset?.f === 'q') search(e); };
@@ -103,15 +126,18 @@ export default {
   async render(el) {
     await loadMe(true);
     if (!state.me?.admin) { const e = new Error('Not found'); e.status = 404; throw e; }
-    render(el, html`<div class="wrap page stack-l"><h1>Admin</h1><div class="tabs">${TABS.map(([id, t]) => html`<button data-act="tab" data-id="${id}" aria-pressed="${id === tab}">${t}</button>`)}</div><div class="stack-l" id="panel"></div></div>`);
+    render(el, dashFrame({ groups: GROUPS(), tab, top: html`<div class="dash-me">${avatar(state.me.profile?.avatar, 52)}<div><b>Admin</b><a href="/me">My dashboard</a></div></div>` }));
+    markTab(tab);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
-    timer = setInterval(() => { if (tab === 'overview' && document.visibilityState === 'visible') draw(true); }, 10000);
+    timer = setInterval(() => { if (tab === 'overview' && document.visibilityState === 'visible' && !$('.chart-tip:not([hidden])') && !$('.chart-table[open]')) draw(true); }, 10000);
     await draw();
   },
   leave() { clearInterval(timer); turn++; document.removeEventListener('input', onInput); document.removeEventListener('change', onChange); },
   actions: {
-    tab(b) { tab = b.dataset.id; f = {}; $$('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.id === tab)); return draw(); },
+    tab(b) { tab = b.dataset.id; f = {}; markTab(tab); return draw(); },
+    measure(b) { measure = b.dataset.id; return draw(true); },
+    async hideSite(b) { if (await confirmBox('Remove this website link?', 'It disappears from the profile. The player can add a different address without paying again.', 'Remove link', true)) { await post(`players/${b.dataset.id}/website`); toast('Removed.'); draw(true); } },
     page(b) { f = { ...f, page: (f.page ?? 1) + Number(b.dataset.d) }; return draw(true); },
     again: () => draw(true),
     newQ: () => questionForm(),

@@ -14,35 +14,35 @@ const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
 let template;
 export const loadTemplate = async () => { template = await readFile(dist + 'index.html', 'utf8'); };
 
-const HOME = { title: "SmartyCounty — Kenya's Smartest County Quiz Game", description: 'Represent your county on SmartyCounty. Battle real players in mathematics, technology, science, geography and general knowledge quizzes.' };
+const HOME = { title: "County Battle — Kenya's Smartest County Quiz Game", description: 'Represent your county on County Battle. Battle real players in mathematics, technology, science, geography and general knowledge quizzes.' };
 const n = (x) => Number(x).toLocaleString('en-GB');
 const table = (head, rows) => `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
 const crumbs = (...items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: config.publicUrl + path })) });
-const plain = (title, description, noindex) => ({ title: `${title} | SmartyCounty`, description, noindex });
+const plain = (title, description, noindex) => ({ title: `${title} | County Battle`, description, noindex });
 
 const countyTable = (rows) => table(['Rank', 'County', 'Points', 'Matches'], rows.map((r) => [r.rank, link(`/county/${r.slug}`, r.name), n(r.points), n(r.matches)]));
 
 const PAGES = [
   [/^\/$/, async () => ({
     ...HOME,
-    ld: [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'SmartyCounty', url: config.publicUrl + '/' },
-      { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'SmartyCounty', url: config.publicUrl + '/', applicationCategory: 'GameApplication', operatingSystem: 'Any', description: HOME.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'KES' } }],
+    ld: [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'County Battle', url: config.publicUrl + '/' },
+      { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'County Battle', url: config.publicUrl + '/', applicationCategory: 'GameApplication', operatingSystem: 'Any', description: HOME.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'KES' } }],
   })],
   [/^\/how-to-play$/, async () => plain('How to play', 'Pick your county, meet a real opponent and answer five questions. Every correct answer earns 3 points for your county.')],
-  [/^\/privacy$/, async () => plain('Privacy policy', 'What SmartyCounty stores about you, why, and how to delete it.')],
-  [/^\/terms$/, async () => plain('Terms of use', 'The rules for playing on SmartyCounty.')],
-  [/^\/(join|me|play|admin)$/, async (m) => plain({ join: 'Create your profile', me: 'My stats', play: 'Play', admin: 'Admin' }[m[1]], HOME.description, true)],
-  [/^\/c\/[\w-]+$/, async () => ({ ...plain('You have been challenged', 'Someone wants to face you in a five-question quiz battle. Open the link to play.', true), ogTitle: 'You have been challenged on SmartyCounty' })],
+  [/^\/privacy$/, async () => plain('Privacy policy', 'What County Battle stores about you, why, and how to delete it.')],
+  [/^\/terms$/, async () => plain('Terms of use', 'The rules for playing on County Battle.')],
+  [/^\/(join|me|play|admin)$/, async (m) => plain({ join: 'Create your profile', me: 'My dashboard', play: 'Play', admin: 'Admin' }[m[1]], HOME.description, true)],
+  [/^\/c\/[\w-]+$/, async () => ({ ...plain('You have been challenged', 'Someone wants to face you in a five-question quiz battle. Open the link to play.', true), ogTitle: 'You have been challenged on County Battle' })],
   [/^\/leaderboards$/, async () => {
     const rows = await countyBoard();
-    return { ...plain('County leaderboard', "All 47 Kenyan counties ranked by the points their players have earned in SmartyCounty quiz battles."), h1: 'County leaderboard', body: countyTable(rows), ld: [crumbs(['Home', '/'], ['Leaderboards', '/leaderboards'])] };
+    return { ...plain('County leaderboard', "All 47 Kenyan counties ranked by the points their players have earned in County Battle quiz battles."), h1: 'County leaderboard', body: countyTable(rows), ld: [crumbs(['Home', '/'], ['Leaderboards', '/leaderboards'])] };
   }],
   [/^\/leaderboards\/players$/, async () => {
     const { rows } = await playerBoard({});
     return { ...plain('Player leaderboard', 'The highest-scoring quiz players in Kenya, across all 47 counties.'), h1: 'Player leaderboard', body: table(['Rank', 'Player', 'County', 'Points'], rows.map((r) => [r.rank, link(`/u/${r.username}`, r.username), esc(r.county), n(r.points)])) };
   }],
-  [/^\/leaderboards\/streaks$/, async () => plain('Winning streaks', 'The longest and current winning streaks on SmartyCounty.')],
+  [/^\/leaderboards\/streaks$/, async () => plain('Winning streaks', 'The longest and current winning streaks on County Battle.')],
   [/^\/category\/([\w-]+)$/, async (m) => {
     const c = categoryBySlug(m[1]);
     if (!c) return null;
@@ -63,13 +63,13 @@ const PAGES = [
   [/^\/u\/([\w.-]+)$/, async (m) => {
     const p = await publicProfile(m[1]);
     if (!p) return null;
-    return { ...plain(`${p.username} from ${p.county}`, `${p.username} has ${n(p.stats.points)} points and ${n(p.stats.wins)} wins for ${p.county} on SmartyCounty.`, !p.indexable), h1: p.username, canonical: `/u/${p.username}` };
+    return { ...plain(`${p.username} from ${p.county}`, `${p.username} has ${n(p.stats.points)} points and ${n(p.stats.wins)} wins for ${p.county} on County Battle.`, !p.indexable), h1: p.username, canonical: `/u/${p.username}` };
   }],
   [/^\/r\/(\w+)$/, async (m) => {
     const s = await getShare(m[1]);
     if (!s) return null;
     const h = headline(s);
-    return { ...plain(h, `Representing ${s.data.county} on SmartyCounty. Can you do better? Play a real person and earn points for your county.`, s.kind !== 'match' || s.voided), ogTitle: h, h1: h, image: s.voided ? null : `/og/${s.slug}.png` };
+    return { ...plain(h, `Representing ${s.data.county} on County Battle. Can you do better? Play a real person and earn points for your county.`, s.kind !== 'match' || s.voided), ogTitle: h, h1: h, image: s.voided ? null : `/og/${s.slug}.png` };
   }],
 ];
 
@@ -83,7 +83,7 @@ export async function renderPage(path) {
     `<title>${esc(page.title)}</title>`, `<meta name="description" content="${esc(page.description)}">`,
     status === 200 ? `<link rel="canonical" href="${esc(canonical)}">` : '',
     page.noindex ? '<meta name="robots" content="noindex">' : '',
-    ...Object.entries({ 'og:type': 'website', 'og:site_name': 'SmartyCounty', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': 675 }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
+    ...Object.entries({ 'og:type': 'website', 'og:site_name': 'County Battle', 'og:title': page.ogTitle ?? page.title, 'og:description': page.description, 'og:url': canonical, 'og:image': image, 'og:image:width': 1200, 'og:image:height': 675 }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
     ...Object.entries({ 'twitter:card': 'summary_large_image', 'twitter:title': page.ogTitle ?? page.title, 'twitter:description': page.description, 'twitter:image': image }).map(([k, v]) => `<meta name="${k}" content="${esc(v)}">`),
     ...(page.ld ?? []).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
     `<script type="application/json" id="cfg">${JSON.stringify({ supabaseUrl: config.supabaseUrl, supabaseKey: config.supabaseKey, turnstile: config.turnstileSiteKey, url: config.publicUrl })}</script>`,

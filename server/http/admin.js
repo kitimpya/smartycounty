@@ -53,13 +53,20 @@ export function parseCsv(text) {
 }
 
 const admin = {
+  'GET payments': async ({ q }) => many(`select y.reference, y.amount / 100 as amount, y.status, y.channel, y.website, coalesce(y.paid_at, y.created_at) as at, p.id as profile_id, p.username, p.website is not null as shown, count(*) over ()::int as total
+    from payments y left join profiles p on p.id = y.profile_id where $1 = 'all' or y.status = 'paid' order by y.created_at desc limit 25 offset $2`, [q.get('show') === 'all' ? 'all' : 'paid', (Math.max(1, Number(q.get('page')) || 1) - 1) * 25]),
+  'POST players/:id/website': async (ctx) => {
+    await change(ctx, 'website.remove', id(ctx.p.id), {}, (c) => c.query('update profiles set website = null where id = $1', [ctx.p.id]));
+    return { ok: true };
+  },
   'GET overview': async () => {
     const t = Date.now();
     const db1 = await one(`select pg_database_size(current_database()) as size, (select count(*)::int from profiles where status <> 'deleted') as players,
       (select count(*)::int from questions where is_active) as questions, (select count(*)::int from questions where verification_status = 'pending') as pending,
       (select count(*)::int from player_reports where status = 'open') as player_reports, (select count(*)::int from question_reports where status = 'open') as question_reports,
       (select count(*)::int from account_appeals where status = 'open') as appeals, (select count(*)::int from social_accounts where verification_requested_at is not null and not is_verified) as verifications,
-      (select count(*)::int from matches where flags <> '{}' and reviewed_at is null) as flagged`);
+      (select count(*)::int from matches where flags <> '{}' and reviewed_at is null) as flagged,
+      (select count(*)::int from payments where status = 'paid') as sales, (select coalesce(sum(amount), 0)::int / 100 from payments where status = 'paid') as income`);
     const ping = Date.now() - t;
     const days = await many(`select d::date::text as day,
         (select count(*)::int from matches m where m.status in ('completed','abandoned') and (m.created_at at time zone 'Africa/Nairobi')::date = d::date) as matches,
@@ -121,9 +128,9 @@ const admin = {
     await log(db, ctx, 'question.export', `${rows.length} questions`);
     if (ctx.q.get('format') === 'csv') {
       const lines = rows.map((r) => { const wrong = r.options.filter((_, i) => i !== r.correct); return [r.category, r.difficulty, r.text, r.options[r.correct], ...wrong, r.explanation, r.seconds, r.source, r.status].map(csvCell).join(','); });
-      return { download: 'smartycounty-questions.csv', type: 'text/csv; charset=utf-8', body: '\uFEFF' + [CSV_COLUMNS.join(','), ...lines].join('\r\n') };
+      return { download: 'countybattle-questions.csv', type: 'text/csv; charset=utf-8', body: '\uFEFF' + [CSV_COLUMNS.join(','), ...lines].join('\r\n') };
     }
-    return { download: 'smartycounty-questions.json', type: 'application/json', body: JSON.stringify(rows, null, 2) };
+    return { download: 'countybattle-questions.json', type: 'application/json', body: JSON.stringify(rows, null, 2) };
   },
   // A look at what the generators make, for checking by eye.
   'GET questions/generated': async ({ q }) => {

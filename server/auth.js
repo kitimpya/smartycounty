@@ -26,7 +26,7 @@ async function askSupabase(token) {
 }
 
 export const profileFor = (userId) => one(
-  `select id, username, county_id, avatar, role_badge, showcase, county_changed_at, show_social, allow_indexing, status, status_reason, queue_blocked_until, created_at
+  `select id, username, county_id, avatar, role_badge, showcase, website, website_paid_at, county_changed_at, show_social, allow_indexing, status, status_reason, queue_blocked_until, created_at
    from profiles where auth_user_id = $1 and status <> 'deleted'`, [userId]);
 
 export const isAdmin = async (user) =>

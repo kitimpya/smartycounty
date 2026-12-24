@@ -1,4 +1,4 @@
-# SmartyCounty
+# County Battle
 
 47 Counties. One Champion. Two strangers from different Kenyan counties answer the same five questions, and every correct answer earns points for their county.
 
@@ -20,7 +20,8 @@ You need the Supabase project and somewhere that runs Docker or Node 22 continuo
 | `DATABASE_URL` | Yes | Supabase > Connect > *Session pooler* address, with your database password. Secret. |
 | `SUPABASE_URL` | Yes | `https://hiveghvmqjwznxuenuic.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | Yes | See `.env.example`. Safe to publish. |
-| `PUBLIC_URL` | Yes | The address people type, such as `https://smartycounty.co.ke`. Live play fails if it is wrong. |
+| `PAYSTACK_SECRET_KEY` | For website links | From Paystack > Settings > API Keys. Set the webhook there to `https://www.countybattle.co.ke/api/paystack/webhook`. Without the key, the option is hidden. |
+| `PUBLIC_URL` | Yes | The address people type, such as `https://www.countybattle.co.ke`. Live play fails if it is wrong. |
 | `HASH_SECRET` | Yes | Any long random text. Scrambles IP addresses. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Before launch | Free human check from Cloudflare. Without them, scripts can create profiles. |
 | `TRUST_PROXY` | Sometimes | 1 for most hosts. 2 if Cloudflare also sits in front. |
@@ -49,11 +50,22 @@ select id from auth.users where email = 'you@example.com' and not is_anonymous;
 
 CSV columns: `category,difficulty,text,answer,wrong1,wrong2,wrong3,explanation,seconds,source`. Categories are `general`, `math`, `technology`, `science`, `geography` and `football`. Difficulties are `easy`, `medium`, `hard` and `expert`. Easy and medium appear in Standard matches, hard and expert in Advanced.
 
-## Animals, badges and trophies
+## Characters, badges and trophies
 
-Every drawing is original and comes from code in `scripts/art`. After changing one, run `python3 scripts/art/make.py` (needs `pip install fonttools`) to redraw `public/art`. What players can pick and how many points each trophy takes are in `shared/showcase.js`.
+Players choose a 3D character and dress it: skin, face, hair, beard, clothes, shoes, beads, glasses, headwear and something to hold. Every model is original and is built and rendered by code in `scripts/art3d`, using Blender's Python module (`pip install bpy pillow`, Python 3.13).
 
-Download cards use the four backgrounds in `public/cards`. Their text positions are in `src/cards/card.js`.
+- `wardrobe.py` holds every piece. Add new ones at the **end** of a list, because saved looks store positions.
+- `python3 catalogue.py` updates `shared/wardrobe-items.js`.
+- `python3 render_people.py renders` and `python3 trophies.py renders` make the pictures. Add names such as `top/kanzu` to render only those.
+- `python3 pack.py renders` writes the small files the site uses into `public/wear` and `public/art`.
+
+A look is a 12-letter code (`shared/wardrobe.js`). The server stacks the pieces into one picture at `/avatar/CODE.webp`, and `/avatar/CODE-face.webp` for lists. How many points each trophy takes is in `shared/showcase.js`.
+
+Download cards use the two backgrounds, green and black, in `public/cards`. Their text positions are in `src/cards/card.js`.
+
+## Music and sounds
+
+All music and effects are original. `python3 scripts/audio/compose.py` (needs numpy, scipy and ffmpeg) writes them to `public/audio`. `src/lib/sound.js` plays them, and `src/lib/award.js` shows the trophy animation.
 
 ## Work on it
 

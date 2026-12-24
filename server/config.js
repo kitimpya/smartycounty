@@ -22,6 +22,9 @@ export const config = {
   trustProxy: Number(env.TRUST_PROXY ?? 1),
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || '',
   turnstileSecret: env.TURNSTILE_SECRET_KEY || '',
+  // Paystack takes the Ksh 149 for website links. Without the key, that option is hidden.
+  paystackSecret: env.PAYSTACK_SECRET_KEY || '',
+  paystackUrl: url('PAYSTACK_API_URL', 'https://api.paystack.co'),
   // Turns IP addresses into codes that cannot be read back. Set it, or the codes change on every restart.
   hashSecret: env.HASH_SECRET || randomBytes(16).toString('hex'),
 };
@@ -30,5 +33,6 @@ config.origins = new Set([config.publicUrl, ...config.allowedOrigins]);
 if (config.production) {
   if (!env.PUBLIC_URL) console.warn('PUBLIC_URL is not set. Share links and live play will use the wrong address.');
   if (!config.turnstileSecret) console.warn('Turnstile keys are not set. New profiles are created without a human check.');
+  if (!config.paystackSecret) console.warn('PAYSTACK_SECRET_KEY is not set. Players cannot buy website links.');
   if (!env.HASH_SECRET) console.warn('HASH_SECRET is not set. Duplicate-account checks reset on every restart.');
 }

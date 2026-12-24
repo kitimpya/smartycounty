@@ -14,7 +14,7 @@ export async function squeeze(buf, accept = '', best = false) {
 }
 
 export async function reply(req, res, status, content, headers = {}) {
-  const { body, encoding } = headers['content-type']?.startsWith('image/png') ? { body: content } : await squeeze(Buffer.from(content), req.headers['accept-encoding']);
+  const { body, encoding } = headers['content-type']?.startsWith('image/') ? { body: content } : await squeeze(Buffer.from(content), req.headers['accept-encoding']);
   if (res.writableEnded) return;
   res.writeHead(status, { ...headers, vary: 'accept-encoding, origin', 'content-length': body.length, ...(encoding && { 'content-encoding': encoding }) });
   res.end(req.method === 'HEAD' ? undefined : body);
@@ -22,13 +22,17 @@ export async function reply(req, res, status, content, headers = {}) {
 export const json = (req, res, status, data, cache = 'no-store') =>
   reply(req, res, status, JSON.stringify(data ?? { ok: true }), { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache });
 
-export async function readJson(req, limit = 20000) {
-  if (!/^application\/json/.test(req.headers['content-type'] ?? '')) fail(415, 'Send JSON.');
+export async function readBody(req, limit = 20000) {
   const chunks = [];
   let size = 0;
   for await (const c of req) { size += c.length; if (size > limit) fail(413, 'That is too large.'); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+export async function readJson(req, limit) {
+  if (!/^application\/json/.test(req.headers['content-type'] ?? '')) fail(415, 'Send JSON.');
+  const body = await readBody(req, limit);
   try {
-    const v = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+    const v = JSON.parse(body.toString() || '{}');
     if (!v || typeof v !== 'object') throw 0;
     return v;
   } catch { return fail(400, 'That request could not be read.'); }

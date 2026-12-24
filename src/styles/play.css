@@ -31,5 +31,5 @@
 @media (max-width: 640px) { .duo { grid-template-columns: 1fr; } }
 @media (max-width: 400px) { .answer { padding: 12px; gap: 8px; } .answer .key { display: none; } }
 @media (max-height: 700px) { .stage { padding-top: 14px; } .timer { margin-block: 8px 14px; } .q { margin-bottom: 14px; min-height: 0; } .answer { min-height: 70px; } .sudoku:not(.s4) { width: min(270px, 70vw); } }
-.side .avatar { margin-bottom: 6px; } .side:last-child .avatar { margin-left: auto; } .versus .avatar, .final .avatar { margin: 0 auto 10px; } .versus .avatar { width: clamp(76px, 20vw, 112px); height: auto; }
+.side .avatar { margin-bottom: 6px; } .side:last-child .avatar { margin-left: auto; } .versus .figure, .final .figure { margin: 0 auto 4px; } .versus .figure { width: clamp(96px, 30vw, 150px); height: auto; } .final .figure { width: clamp(84px, 24vw, 120px); height: auto; }
 @media (max-height: 700px) { .side .avatar { display: none; } }

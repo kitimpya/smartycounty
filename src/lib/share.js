@@ -1,7 +1,7 @@
 import { html, render, $, $$, dialog, toast, store } from './dom.js';
 import { cfg, api, save } from './net.js';
 
-export const HASHTAG = '#SmartyCounty';
+export const HASHTAG = '#CountyBattle';
 export const resultUrl = (slug) => `${cfg.url}/r/${slug}`;
 const open = (url) => window.open(url, '_blank', 'noopener');
 export const shareX = (text, url) => open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`);
@@ -10,7 +10,7 @@ export async function copy(text, message = 'Link copied.') {
   try { await navigator.clipboard.writeText(text); toast(message); } catch { await dialog(html`<h2>Copy this link</h2><input class="input" readonly value="${text}"><div class="row"><button class="btn" data-close>Done</button></div>`); }
 }
 
-const BACKS = [['green', 'Forest'], ['gold', 'Gold'], ['lime', 'Night'], ['purple', 'Purple']], SHAPES = [['square', 'Square', 'Any app'], ['x', 'Wide', 'X'], ['story', 'Tall', 'Status, stories']];
+const BACKS = [['green', 'Green'], ['black', 'Black']], SHAPES = [['square', 'Square', 'Any app'], ['x', 'Wide', 'X'], ['story', 'Tall', 'Status, stories']];
 
 // Pick a background and shape, see the card, then save or share the JPG.
 export async function cardDialog(card) {
@@ -22,7 +22,7 @@ export async function cardDialog(card) {
     <div class="toggle" role="group" aria-label="Shape">${SHAPES.map(([k, t, s]) => html`<button type="button" data-shape="${k}" aria-pressed="${k === shape}">${t}<small>${s}</small></button>`)}</div>
     <div class="row" style="margin-top:4px"><button type="button" class="btn primary" data-save disabled>Download JPG</button>${files ? html`<button type="button" class="btn" data-send disabled>Share image</button>` : ''}<button type="button" class="btn" data-close>Close</button></div></div>`);
   const box = $$('dialog').at(-1), view = $('#card-view', box), buttons = $$('[data-save],[data-send]', box);
-  const name = () => `smartycounty-${made.kind}-${shape}.jpg`;
+  const name = () => `countybattle-${made.kind}-${shape}.jpg`;
   const draw = async () => {
     const mine = ++turn;
     buttons.forEach((b) => { b.disabled = true; });

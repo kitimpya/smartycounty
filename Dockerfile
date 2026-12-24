@@ -7,7 +7,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
+# Fewer memory pools: picture work otherwise leaves a lot of memory held by the system library.
+ENV NODE_ENV=production PORT=3000 MALLOC_ARENA_MAX=2
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist

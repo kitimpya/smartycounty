@@ -25,9 +25,24 @@ async function signUp(page, handle, county) {
   await page.getByLabel('Your county').fill(county.slice(0, 4));
   await page.getByRole('option', { name: county }).click();
   await page.getByRole('radio', { name: /Mathematics/ }).click();
+  // Playing starts at once, with a name and character picked for them. Science keeps them from meeting anyone yet.
+  await page.getByRole('radio', { name: /Science/ }).click();
   await page.getByRole('button', { name: 'Play a Stranger' }).click();
-  await page.getByLabel('Your profile link').fill(`https://x.com/${handle}`);
-  await expect(page.locator('#url-help')).toContainText(handle);
+  await expect(page.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
+  await expect(page.locator('#who')).toContainText(/[A-Z][a-z]+\d{4}/);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  // Then they register with a name of their own.
+  await page.goto(`${app.url}/join`);
+  await page.getByLabel('Username').fill(handle);
+  await page.locator('#reg-email').fill(`${handle.toLowerCase()}@example.com`);
+}
+async function enter(page) {
+  await page.getByRole('button', { name: 'Register' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await page.getByRole('link', { name: 'Play now' }).click();
+  await page.getByRole('radio', { name: /Mathematics/ }).click();
+  await page.getByRole('button', { name: 'Play a Stranger' }).click();
+  await expect(page.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
 }
 async function answer(page, right) {
   const { rows: [q] } = await db.query("select q.correct_index from match_questions q join matches m on m.id = q.match_id where m.status = 'active' and q.text = $1 and q.position = $2 order by m.created_at desc limit 1", [await page.locator('.q').innerText(), Number((await page.locator('.mid').innerText()).match(/Question (\d)/)[1]) - 1]);
@@ -41,11 +56,10 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await snap(a, 'home-empty', true);
   await signUp(a, 'MathKing254', 'Nyeri');
   await snap(a, 'join');
-  await a.getByRole('button', { name: 'Create profile' }).click();
-  await expect(a.getByRole('heading', { name: 'Finding a Stranger' })).toBeVisible();
+  await enter(a);
   await snap(a, 'searching');
   await signUp(b, 'KisumuBrain', 'Kisumu');
-  await b.getByRole('button', { name: 'Create profile' }).click();
+  await enter(b);
 
   await Promise.all([a, b].map((p) => expect(p.locator('#count')).toBeVisible({ timeout: 15000 })));
   // The countdown shows the same number on both screens.
@@ -71,6 +85,11 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await expect(a.locator('.verdict')).toHaveText('Victory', { timeout: 15000 });
   await expect(b.locator('.verdict')).toHaveText('Defeat');
   await expect(a.locator('.sum').first()).toContainText('15');
+  // Fifteen points in maths wins a trophy, with its own little show.
+  await expect(a.locator('.award')).toContainText('Mathematics bronze', { timeout: 8000 });
+  await a.waitForTimeout(1500);
+  await snap(a, 'award');
+  await a.locator('.award').getByRole('button', { name: 'Keep going' }).click();
   await snap(a, 'result', true);
   await snap(b, 'result-phone', true);
 
@@ -80,13 +99,13 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   for (const button of ['Download Match Result', 'Download Winning Streak']) {
     await a.getByRole('button', { name: button }).click();
     const box = a.locator('dialog');
-    for (const back of ['Forest', 'Gold', 'Night', 'Purple']) {
+    for (const back of ['Green', 'Black']) {
       await box.getByRole('button', { name: back }).click();
       for (const shape of ['Square', 'Wide', 'Tall']) {
         await box.getByRole('button', { name: shape }).click();
         await expect(box.getByRole('button', { name: 'Download JPG' })).toBeEnabled();
         const [file] = await Promise.all([a.waitForEvent('download'), box.getByRole('button', { name: 'Download JPG' }).click()]);
-        expect(file.suggestedFilename()).toMatch(/^smartycounty-(match|streak)-(square|x|story)\.jpg$/);
+        expect(file.suggestedFilename()).toMatch(/^countybattle-(match|streak)-(square|x|story)\.jpg$/);
         if (shots) await file.saveAs(`${shots}/card-${back}-${file.suggestedFilename()}`);
       }
     }
@@ -97,7 +116,7 @@ test('two strangers sign up, play and share', async ({ browser }) => {
     await a.context().route(`${site}**`, (r) => r.fulfill({ body: 'ok' }));
     const [popup] = await Promise.all([a.waitForEvent('popup'), a.getByRole('button', { name: button }).click()]);
     await popup.waitForURL(`${site}**`);
-    expect(decodeURIComponent(popup.url())).toMatch(/SmartyCounty representing Nyeri.*\/r\/\w+/s);
+    expect(decodeURIComponent(popup.url())).toMatch(/County Battle representing Nyeri.*\/r\/\w+/s);
     await popup.close();
   }
 
@@ -137,16 +156,12 @@ test('an invited friend can join and play unranked', async ({ browser }) => {
   await a.getByLabel('Your county').fill('Nak');
   await a.getByRole('option', { name: 'Nakuru' }).click();
   await a.getByRole('button', { name: 'Challenge a Friend' }).click();
-  await a.getByLabel('Your profile link').fill('https://www.tiktok.com/@nakuru.star');
-  await a.getByRole('button', { name: 'Create profile' }).click();
   await expect(a.getByRole('heading', { name: 'Waiting for your friend' })).toBeVisible();
   await snap(a, 'challenge');
   await b.goto(a.url());
-  await b.getByRole('link', { name: 'Accept the challenge' }).click();
-  await b.getByLabel('Your profile link').fill('https://www.instagram.com/lamu_legend');
-  await b.getByLabel('Your county').fill('Lamu');
-  await b.getByRole('option', { name: 'Lamu' }).click();
-  await b.getByRole('button', { name: 'Create profile' }).click();
+  await b.getByRole('button', { name: 'Accept the challenge' }).click();
+  await b.getByLabel('Your county').selectOption({ label: 'Lamu' });
+  await b.getByRole('button', { name: 'Start playing' }).click();
   await Promise.all([a, b].map((p) => expect(p.locator('.q')).toBeVisible({ timeout: 20000 })));
   await answer(a, true); await answer(b, false);
   await expect(a.locator('.mid')).toContainText('Question 2', { timeout: 10000 });
@@ -164,16 +179,40 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   const access = await auth.sign(u.id, { is_anonymous: false, email: 'admin@example.com' });
   await p.addInitScript((t) => localStorage.setItem('sc.session', JSON.stringify({ access: t, refresh: 'x', until: Date.now() + 3e6 })), access);
   await p.goto(`${app.url}/me`);
-  await expect(p.getByRole('heading', { name: 'MathKing254' })).toBeVisible();
-  // Choosing a look: any animal or badge, but only trophies that have been earned.
-  await p.locator('#look').getByRole('button', { name: 'Elephant' }).click();
+  await expect(p.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(p.locator('.stat.main .stat-value')).toContainText('15');
+  await p.locator('.bar-hit.latest').hover();
+  await expect(p.locator('.chart-tip')).toContainText('15 points');
+  await snap(p, 'dash', true);
+  const open = (name) => p.locator('.dash-nav').getByRole('button', { name }).click();
+  await p.setViewportSize({ width: 390, height: 844 });
+  for (const [t, file] of [['Overview', 'overview'], ['My character', 'look'], ['Trophies', 'trophies'], ['Matches', 'matches'], ['Share cards', 'cards'], ['Links', 'links'], ['Settings', 'settings']]) { await open(t); await p.waitForTimeout(500); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), t).toBeLessThanOrEqual(0); await snap(p, `phone-dash-${file}`, true); }
+  await open('Overview'); await snap(p, 'phone-dash-top');
+  await p.setViewportSize({ width: 1280, height: 900 });
+  await open('My character');
+  // Choosing a look: any clothes or badge, but only trophies that have been earned.
+  await p.locator('#look').getByRole('button', { name: 'Dress your character' }).click();
+  const closet = p.locator('dialog');
+  await snap(p, 'dress-characters');
+  await closet.getByRole('button', { name: 'Leso lady' }).click();
+  for (const [tab, piece] of [['Top', 'Maasai shuka'], ['Hair', 'Box braids'], ['Neck', 'Beaded collar'], ['Headwear', 'None'], ['Holding', 'Football']]) {
+    await closet.getByRole('button', { name: tab, exact: true }).click();
+    await closet.locator('[data-items]').getByRole('button', { name: piece, exact: true }).click();
+    if (tab === 'Top') await snap(p, 'dress-top');
+  }
+  await snap(p, 'dress-done');
+  await closet.getByRole('button', { name: 'Use this look' }).click();
+  await expect(p.locator('#look-preview .figure')).toHaveAttribute('src', '/avatar/238050101002.webp');
   await p.locator('#look').getByRole('button', { name: 'Badge', exact: true }).click();
   await p.locator('#look').getByRole('button', { name: 'Content creator' }).click();
+  await expect(p.locator('.award')).toContainText('Content creator');
+  await p.locator('.award').getByRole('button', { name: 'Keep going' }).click();
   await snap(p, 'me-badges');
   await p.locator('#look').getByRole('button', { name: 'Trophies' }).click();
   await p.locator('#look').getByRole('button', { name: 'Mathematics bronze' }).click();
   await expect(p.locator('#look-preview .art')).toHaveCount(3);
   await snap(p, 'me-trophies', true);
+  await open('Share cards');
   await p.getByRole('button', { name: 'My statistics' }).click();
   for (const shape of ['Square', 'Wide', 'Tall']) {
     await p.locator('dialog').getByRole('button', { name: shape }).click();
@@ -191,18 +230,29 @@ test('My Stats and the admin dashboard work', async ({ browser }) => {
   await p.goto(`${app.url}/u/MathKing254`);
   await expect(p.locator('.who .art')).toHaveCount(2);
   await expect(p.locator('.hem .shelf figure')).toHaveCount(1);
+  await p.goto(`${app.url}/me`);
+  await open('Links');
+  for (const url of ['https://x.com/MathKing254', 'https://www.instagram.com/mathking', 'https://youtube.com/@mathking']) { await p.getByLabel('Link to your page').fill(url); await p.getByRole('button', { name: 'Add link' }).click(); await expect(p.getByLabel('Link to your page')).toHaveValue(''); }
+  await expect(p.locator('#links-box .follow-btn')).toHaveCount(3);
+  await db.query("update profiles set website = 'https://www.mathking.co.ke', website_paid_at = now() where username = 'MathKing254'");
+  await p.goto(`${app.url}/u/MathKing254`);
+  await expect(p.getByRole('link', { name: 'Follow MathKing254 on Instagram' })).toHaveAttribute('href', 'https://www.instagram.com/mathking/');
+  await expect(p.getByRole('link', { name: 'mathking.co.ke' })).toHaveAttribute('href', 'https://www.mathking.co.ke');
   await snap(p, 'profile', true);
   await p.goto(`${app.url}/me`);
-  await p.getByLabel(/Show my social link/).check();
-  await expect(p.locator('.toast')).toContainText('Saved');
   await snap(p, 'me', true);
-  await p.getByRole('link', { name: 'Admin' }).click();
-  for (const tab of ['Questions', 'Generated questions', 'Reports and appeals', 'Players', 'Matches', 'Settings', 'Audit log', 'Overview']) {
-    await p.getByRole('button', { name: tab, exact: true }).click();
+  await p.locator('.dash-nav').getByRole('button', { name: 'Admin' }).click();
+  await expect(p.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  for (const tab of ['Questions', 'Generated questions', 'Reports and appeals', 'Players', 'Matches', 'Payments', 'Settings', 'Audit log', 'Overview']) {
+    await open(tab === 'Questions' ? /^Questions/ : tab);
     await expect(p.locator('#panel .patch').first()).toBeVisible();
-    await snap(p, `admin-${tab.replace(/\W/g, '')}`);
+    await snap(p, `admin-${tab.replace(/\W/g, '')}`, true);
+    await p.setViewportSize({ width: 390, height: 844 });
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), tab).toBeLessThanOrEqual(0);
+    await snap(p, `phone-admin-${tab.replace(/\W/g, '')}`, true);
+    await p.setViewportSize({ width: 1280, height: 900 });
   }
-  await p.getByRole('button', { name: 'Questions', exact: true }).click();
+  await open(/^Questions/);
   await p.getByRole('button', { name: 'Edit' }).first().click();
   await p.getByLabel('Review status').last().selectOption('verified');
   await p.getByRole('button', { name: 'Save' }).click();

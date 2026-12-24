@@ -11,12 +11,15 @@ import { live } from './game/match.js';
 import { dailyRanks } from './rankings.js';
 import { handleApi } from './http/api.js';
 import './http/admin.js';
+import './http/pay.js';
 import { loadTemplate, renderPage, sitemap, robots } from './http/pages.js';
 import { ogImage } from './http/og.js';
+import { avatarImage } from './http/avatar.js';
+import { validLook } from '../shared/wardrobe.js';
 import { SECURITY, reply, json, squeeze } from './http/kit.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 
 // The built site is small, so it is compressed once at start-up and served from memory.
 const files = new Map();
@@ -24,7 +27,7 @@ async function loadFiles() {
   for (const f of await readdir(dist, { recursive: true, withFileTypes: true })) {
     if (!f.isFile() || f.name.endsWith('.html')) continue;
     const full = join(f.parentPath, f.name), body = await readFile(full), ext = extname(f.name);
-    const text = !['.woff2', '.png', '.jpg', '.ico'].includes(ext);
+    const text = !['.woff2', '.png', '.webp', '.jpg', '.ico', '.mp3'].includes(ext);
     files.set('/' + relative(dist, full).split(sep).join('/'), {
       type: TYPES[ext] ?? 'application/octet-stream', body,
       br: text ? await squeeze(body, 'br', true) : null, gzip: text ? await squeeze(body, 'gzip') : null,
@@ -66,6 +69,12 @@ async function handle(req, res) {
   if (file) return serveFile(req, res, path, file);
   if (path === '/robots.txt') return reply(req, res, 200, robots(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
   if (path === '/sitemap.xml') return reply(req, res, 200, await sitemap(), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+  const look = /^\/avatar\/([0-9a-z]{12})(-face)?\.webp$/.exec(path);
+  if (look) {
+    if (!validLook(look[1])) { res.writeHead(404); return res.end(); }
+    if (!allow(`avatar:${ip}`, 1500, 60)) { res.writeHead(429); return res.end(); }
+    return reply(req, res, 200, await avatarImage(look[1], look[2] ? 'face' : 'full'), { 'content-type': 'image/webp', 'cache-control': 'public, max-age=2592000' });
+  }
   const og = /^\/og\/(\w+)\.png$/.exec(path);
   if (og) {
     if (!allow(`og:${ip}`, 60, 60)) { res.writeHead(429); return res.end(); }
@@ -102,7 +111,7 @@ setInterval(() => {
   db.query("update friend_challenges set status = 'expired' where status = 'open' and expires_at < now()").catch(() => {});
 }, 3600000).unref();
 
-server.listen(config.port, '0.0.0.0', () => console.log(`SmartyCounty is running at ${config.publicUrl} (port ${config.port})`));
+server.listen(config.port, '0.0.0.0', () => console.log(`County Battle is running at ${config.publicUrl} (port ${config.port})`));
 
 let stopping = false;
 async function stop() {

@@ -6,13 +6,22 @@ import { createShare, getShare, SHARE_KINDS } from '../share.js';
 import { createChallenge } from '../game/lobby.js';
 import { byPlayer } from '../game/match.js';
 import { players } from '../game/hub.js';
-import { ANIMALS, ROLES, SHOWCASE_MAX } from '../../shared/showcase.js';
-import { parseSocialUrl, usernameFrom } from '../../shared/social.js';
+import { ROLES, SHOWCASE_MAX } from '../../shared/showcase.js';
+import { randomCharacter, validLook } from '../../shared/wardrobe.js';
+import { parseSocialUrl, parseWebsite, PLATFORM_NAMES } from '../../shared/social.js';
+import { guestName } from '../../shared/names.js';
+import { config } from '../config.js';
 import { countyById, countyBySlug } from '../../shared/counties.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, PERIODS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 
-const RESERVED = /^(admin|administrator|moderator|mod|smarty.?county|support|official|system|staff|deleted.*)$/i;
+const RESERVED = /^(admin|administrator|moderator|mod|county.?battle|support|official|system|staff|deleted.*)$/i;
 const RUDE = /(fuck|cunt|nigg|faggot|rape|porn|malaya|matako|kuma(mako)?$)/i;
+const nameOf = (v) => {
+  const name = String(v ?? '').trim();
+  if (!/^[A-Za-z0-9._-]{3,20}$/.test(name) || !/[A-Za-z0-9]/.test(name)) fail(400, 'Use 3 to 20 letters or numbers. Dots, dashes and underscores are fine too.');
+  if (RESERVED.test(name) || RUDE.test(name)) fail(400, 'Please choose a different username.');
+  return name;
+};
 const scopeOf = (v) => (v == null || v === 'overall' ? 'overall' : categoryById(v) ? v : fail(400, 'Unknown category.'));
 const periodOf = (v) => (v == null ? 'all' : PERIODS.includes(v) ? v : fail(400, 'Unknown period.'));
 const pageOf = (v) => Math.min(400, Math.max(1, Number.parseInt(v, 10) || 1));
@@ -56,8 +65,8 @@ export const routes = {
     const cfg = await gameConfig();
     const appeal = profile.status === 'active' ? null : await one('select status, created_at from account_appeals where profile_id = $1 order by created_at desc limit 1', [profile.id]);
     return [{
-      profile: { id: profile.id, username: profile.username, avatar: profile.avatar, role: profile.role_badge, showcase: profile.showcase, county: countyById(profile.county_id).name, countyId: profile.county_id, countySlug: countyById(profile.county_id).slug, showSocial: profile.show_social, allowIndexing: profile.allow_indexing, status: profile.status, reason: profile.status_reason, since: profile.created_at },
-      social, stats: await statsFor(profile.id, profile.county_id), email: ctx.user.email, anonymous: ctx.user.anonymous, admin: await isAdmin(ctx.user), appeal, countyChangeDays: cfg.county_change_days,
+      profile: { id: profile.id, username: profile.username, avatar: profile.avatar, role: profile.role_badge, showcase: profile.showcase, county: countyById(profile.county_id).name, countyId: profile.county_id, countySlug: countyById(profile.county_id).slug, website: profile.website, websitePaid: !!profile.website_paid_at, showSocial: profile.show_social, allowIndexing: profile.allow_indexing, status: profile.status, reason: profile.status_reason, since: profile.created_at },
+      social, stats: await statsFor(profile.id, profile.county_id), email: ctx.user.email, anonymous: ctx.user.anonymous, admin: await isAdmin(ctx.user), appeal, countyChangeDays: cfg.county_change_days, websiteSales: !!config.paystackSecret,
     }];
   },
 
@@ -65,21 +74,16 @@ export const routes = {
     if (!ctx.user) fail(401, 'We could not start your session. Try again.');
     if (!allow(`signup:${ctx.ip}`, 60, 3600)) fail(429, 'Too many new profiles from your network. Try again in an hour.');
     const b = await readJson(ctx.req);
-    let link;
-    try { link = parseSocialUrl(b.url); } catch (e) { fail(400, e.message); }
     const county = countyById(Number(b.countyId)) ?? fail(400, 'Choose your county.');
     if (await profileFor(ctx.user.userId)) fail(409, 'You already have a profile on this device.');
     if (!(await checkHuman(b.turnstile, ctx.ip))) fail(403, 'We could not confirm you are human. Reload the page and try again.');
-    const animals = Object.keys(ANIMALS), avatar = Object.hasOwn(ANIMALS, b.avatar) ? b.avatar : animals[Math.floor(Math.random() * animals.length)];
-    let base = usernameFrom(link);
-    if (RESERVED.test(base) || RUDE.test(base)) base = 'Player';
+    const avatar = validLook(b.avatar) ? b.avatar : randomCharacter();
+    const wanted = b.username == null || b.username === '' ? null : nameOf(b.username);
     const profile = await tx(async (c) => {
       for (let n = 0; n < 12; n++) {
-        const name = n === 0 && base !== 'Player' ? base : `${base.slice(0, 30)}_${n < 4 ? n + 1 : Math.floor(1000 + Math.random() * 899999)}`;
-        const { rows } = await c.query('insert into profiles (auth_user_id, username, county_id, avatar) values ($1,$2,$3,$4) on conflict do nothing returning id, username', [ctx.user.userId, name, county.id, avatar]);
-        if (!rows[0]) continue;
+        const { rows } = await c.query('insert into profiles (auth_user_id, username, county_id, avatar) values ($1,$2,$3,$4) on conflict do nothing returning id, username', [ctx.user.userId, wanted ?? guestName(), county.id, avatar]);
+        if (!rows[0]) { if (wanted) fail(409, 'That username is taken. Try another.'); continue; }
         const id = rows[0].id;
-        await c.query('insert into social_accounts (profile_id, platform, handle, url) values ($1,$2,$3,$4)', [id, link.platform, link.handle, link.url]);
         await c.query('insert into player_statistics (profile_id) values ($1)', [id]);
         await c.query('insert into player_category_statistics (profile_id, category_id) select $1, id from categories', [id]);
         await c.query("insert into player_streaks (profile_id, scope) select $1::uuid, id from categories union all select $1::uuid, 'overall'", [id]);
@@ -87,7 +91,28 @@ export const routes = {
       }
       return fail(409, 'We could not create that profile. Try again.');
     });
-    return [{ ...profile, changedName: profile.username.toLowerCase() !== link.handle.toLowerCase() }];
+    return [profile];
+  },
+
+  // Social links show as "Follow me" icons. One per platform.
+  'PUT /api/me/social': async (ctx) => {
+    const p = await active(ctx), b = await readJson(ctx.req);
+    if (!allow(`social:${p.id}`, 30, 3600)) fail(429, 'You have changed your links a lot. Try again later.');
+    let link;
+    try { link = parseSocialUrl(b.url); } catch (e) { fail(400, e.message); }
+    await tx(async (c) => {
+      const { rows: [old] } = await c.query('select handle from social_accounts where profile_id = $1 and platform = $2', [p.id, link.platform]);
+      if (old?.handle.toLowerCase() === link.handle.toLowerCase()) return;
+      await c.query('delete from social_accounts where profile_id = $1 and platform = $2', [p.id, link.platform]);
+      await c.query('insert into social_accounts (profile_id, platform, handle, url) values ($1,$2,$3,$4)', [p.id, link.platform, link.handle, link.url]);
+      if (!old) await c.query('update profiles set show_social = true where id = $1 and (select count(*) from social_accounts where profile_id = $1) = 1', [p.id]);
+    });
+    return [{ platform: link.platform, name: PLATFORM_NAMES[link.platform] }];
+  },
+  'DELETE /api/me/social/:platform': async (ctx) => {
+    const p = await active(ctx);
+    await db.query('delete from social_accounts where profile_id = $1 and platform = $2', [p.id, ctx.p.platform]);
+    return [{ ok: true }];
   },
 
   'PATCH /api/me': async (ctx) => {
@@ -96,7 +121,7 @@ export const routes = {
     if (typeof b.allowIndexing === 'boolean') await db.query('update profiles set allow_indexing = $2 where id = $1', [p.id, b.allowIndexing]);
     const live = players.get(p.id)?.profile ?? {};
     if (b.avatar !== undefined) {
-      if (!Object.hasOwn(ANIMALS, b.avatar)) fail(400, 'Choose one of the animals.');
+      if (!validLook(b.avatar)) fail(400, 'That look is not in the wardrobe.');
       await db.query('update profiles set avatar = $2 where id = $1', [p.id, b.avatar]);
       live.avatar = b.avatar;
     }
@@ -111,7 +136,20 @@ export const routes = {
       if (picks.some((x) => !have.includes(x))) fail(403, 'You have not earned that one yet.');
       await db.query('update profiles set showcase = $2 where id = $1', [p.id, picks]);
     }
-    if (b.avatar !== undefined || b.role !== undefined) clearBoards();
+    if (b.username !== undefined && b.username !== p.username) {
+      const name = nameOf(b.username);
+      if (!allow(`rename:${p.id}`, 6, 86400)) fail(429, 'You have changed your username a lot today. Try again tomorrow.');
+      try { await db.query('update profiles set username = $2 where id = $1', [p.id, name]); } catch (e) { if (e.code === '23505') fail(409, 'That username is taken. Try another.'); throw e; }
+      live.username = name;
+    }
+    if (b.website !== undefined) {
+      if (!p.website_paid_at) fail(403, 'Pay for the website link first.');
+      let site = null;
+      if (b.website) try { site = parseWebsite(b.website); } catch (e) { fail(400, e.message); }
+      if (site && RUDE.test(site)) fail(400, 'That address cannot be shown here.');
+      await db.query('update profiles set website = $2 where id = $1', [p.id, site]);
+    }
+    if (b.avatar !== undefined || b.role !== undefined || b.username !== undefined) clearBoards();
     if (b.countyId != null && Number(b.countyId) !== p.county_id) {
       const county = countyById(Number(b.countyId)) ?? fail(400, 'Choose a county.');
       if (byPlayer.has(p.id) && ['matched', 'countdown', 'question', 'reveal'].includes(byPlayer.get(p.id).state)) fail(409, 'Finish your match first.');
@@ -134,13 +172,25 @@ export const routes = {
       await c.query('delete from social_accounts where profile_id = $1', [p.id]);
       await c.query('delete from active_sessions where profile_id = $1', [p.id]);
       await c.query('delete from shareable_results where profile_id = $1', [p.id]);
-      await c.query("update profiles set status = 'deleted', username = 'deleted-' || left(id::text, 8), show_social = false, allow_indexing = false, role_badge = null, showcase = '{}', auth_user_id = null where id = $1", [p.id]);
+      await c.query("update profiles set status = 'deleted', username = 'deleted-' || left(id::text, 8), show_social = false, allow_indexing = false, role_badge = null, showcase = '{}', website = null, auth_user_id = null where id = $1", [p.id]);
       await c.query('delete from auth.users where id = $1', [ctx.user.userId]);
     });
     players.get(p.id)?.socket.close(4002, 'Account deleted');
     return [{ ok: true }];
   },
 
+  // Points by day and by month, in Kenyan time, for the dashboard chart.
+  'GET /api/me/activity': async (ctx) => {
+    const p = await me(ctx);
+    const sums = "coalesce(sum(e.points), 0)::int as points, count(e.id)::int as matches, (count(*) filter (where e.outcome = 'win'))::int as wins";
+    const [days, months] = await Promise.all([
+      many(`select d::date::text as at, ${sums} from generate_series((now() at time zone 'Africa/Nairobi')::date - 29, (now() at time zone 'Africa/Nairobi')::date, '1 day') d
+        left join scoring_events e on e.profile_id = $1 and not e.is_voided and (e.created_at at time zone 'Africa/Nairobi')::date = d::date group by d order by d`, [p.id]),
+      many(`select d::date::text as at, ${sums} from generate_series(date_trunc('month', now() at time zone 'Africa/Nairobi') - interval '6 months', date_trunc('month', now() at time zone 'Africa/Nairobi'), '1 month') d
+        left join scoring_events e on e.profile_id = $1 and not e.is_voided and date_trunc('month', e.created_at at time zone 'Africa/Nairobi') = d group by d order by d`, [p.id]),
+    ]);
+    return [{ days, months }];
+  },
   'POST /api/me/verify': async (ctx) => {
     const p = await active(ctx);
     await db.query('update social_accounts set verification_requested_at = now() where profile_id = $1 and not is_verified', [p.id]);

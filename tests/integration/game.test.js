@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createDatabase, startAuth, startServer, makePlayer, playMatch } from '../helpers/harness.js';
+import { createHmac } from 'node:crypto';
+import { createDatabase, startAuth, startServer, startPaystack, makePlayer, playMatch } from '../helpers/harness.js';
 
-let db, auth, app;
+let db, auth, app, paystack;
 beforeAll(async () => {
   const made = await createDatabase();
   db = made.db;
   auth = await startAuth(db, 4101);
-  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base });
+  paystack = await startPaystack(4102);
+  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url } });
 });
-afterAll(async () => { await app?.stop(); auth?.close(); await db?.end(); });
+afterAll(async () => { await app?.stop(); auth?.close(); paystack?.close(); await db?.end(); });
 
 const player = (name, countyId, o) => makePlayer(app, auth, { name, countyId, ...o });
 const totals = async (p) => (await db.query('select * from player_statistics where profile_id = $1', [p.profileId])).rows[0];
@@ -24,6 +26,8 @@ describe('ranked matches', () => {
     const [pa, pb] = [result.players.find((p) => p.username === 'Alpha'), result.players.find((p) => p.username === 'Bravo')];
     expect(pa).toMatchObject({ outcome: 'win', correct: 4, incorrect: 1, score: 12, bonus: 3, total: 15, streak: 1, bestStreak: 1 });
     expect(pb).toMatchObject({ outcome: 'loss', correct: 2, incorrect: 0, unanswered: 3, score: 6, bonus: 0, total: 6, streak: 0 });
+    expect(pa.trophies).toEqual(['trophy/math-bronze']);
+    expect(pb.trophies).toEqual([]);
     expect(await totals(a)).toMatchObject({ points: 15, matches: 1, wins: 1 });
     expect(await totals(b)).toMatchObject({ points: 6, losses: 1 });
     expect(await county(19)).toMatchObject({ points: 15 });
@@ -145,18 +149,64 @@ describe('friends and rematches', () => {
 });
 
 describe('security', () => {
-  it('never opens an existing account from a pasted link', async () => {
-    const one = await player('Famous', 12), two = await player('Famous', 13);
-    expect(two.name).toBe('Famous_2');
-    expect(two.profileId).not.toBe(one.profileId);
-    const me = (await two.call('me')).data;
-    expect(me.profile.username).toBe('Famous_2');
-    expect(me.social[0].verified).toBe(false);
+  it('gives guests a name and character, and refuses names that are taken or reserved', async () => {
+    const id = await auth.newUser(), as = await auth.sign(id);
+    const send = (path, method, body) => fetch(`${app.url}/api/${path}`, { method, headers: { authorization: `Bearer ${as}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const made = await (await send('profile', 'POST', { countyId: 12 })).json();
+    expect(made.username).toMatch(/^[A-Z][a-z]+\d{4,5}$/);
+    const { validLook } = await import('../../shared/wardrobe.js');
+    expect(validLook((await (await fetch(`${app.url}/api/player/${made.username}`)).json()).avatar)).toBe(true);
+    const famous = await player('Famous', 13);
+    for (const [username, status] of [['famous', 409], ['admin', 400], ['a', 400], ['<b>x</b>', 400], ['Mpya.254', 200]]) expect((await send('me', 'PATCH', { username })).status, username).toBe(status);
+    expect((await fetch(`${app.url}/api/player/Mpya.254`)).status).toBe(200);
+    famous.ws.close();
+  });
+  it('shows social links, one per platform, and allows only one verified owner', async () => {
+    const [one, two] = await Promise.all([player('Social1', 12), player('Social2', 13)]);
+    for (const p of [one, two]) for (const url of ['https://instagram.com/nyota.ke', 'https://youtube.com/@nyotatv']) expect((await p.call('me/social', { method: 'PUT', body: { url } })).status).toBe(200);
+    expect((await one.call('me/social', { method: 'PUT', body: { url: 'https://evil.example/me' } })).status).toBe(400);
+    expect((await one.call('me/social', { method: 'PUT', body: { url: 'https://instagram.com/other' } })).status).toBe(200);
+    expect((await one.call('player/Social1')).data.social.map((x) => x.url).sort()).toEqual(['https://www.instagram.com/other/', 'https://www.youtube.com/@nyotatv']);
+    await db.query("update social_accounts set is_verified = true where platform = 'youtube' and profile_id = $1", [one.profileId]);
+    await expect(db.query("update social_accounts set is_verified = true where platform = 'youtube' and profile_id = $1", [two.profileId])).rejects.toThrow(/social_accounts_verified_key/);
+    expect((await one.call('me/social/instagram', { method: 'DELETE' })).status).toBe(200);
+    await one.call('me', { method: 'PATCH', body: { showSocial: false } });
+    expect((await one.call('player/Social1')).data.social).toEqual([]);
     [one, two].forEach((p) => p.ws.close());
   });
-  it('allows only one verified owner for a social account', async () => {
-    await db.query("update social_accounts set is_verified = true where profile_id = (select id from profiles where username = 'Famous')");
-    await expect(db.query("update social_accounts set is_verified = true where profile_id = (select id from profiles where username = 'Famous_2')")).rejects.toThrow(/social_accounts_verified_key/);
+  it('shows a website only after Paystack confirms Ksh 149', async () => {
+    const p = await player('Duka', 14), body = { website: 'www.duka.co.ke' };
+    expect((await p.call('website/pay', { method: 'POST', body })).status).toBe(403); // guests register first
+    const as = await auth.sign(p.userId, { is_anonymous: false, email: 'duka@example.com' });
+    const post = (path, b) => p.call(path, { method: 'POST', body: b, as });
+    expect((await p.call('me', { method: 'PATCH', body, as })).status).toBe(403);
+    for (const bad of ['javascript:alert(1)', 'http://127.0.0.1', 'https://a:b@x.com', 'nothing']) expect((await post('website/pay', { website: bad })).status, bad).toBe(400);
+    const start = async () => { const r = await post('website/pay', body); expect(r.status).toBe(200); return r.data.url.split('/').pop(); };
+    const site = async () => (await p.call('player/Duka')).data.website;
+    const ref = await start();
+    expect(paystack.orders.get(ref)).toMatchObject({ amount: 14900, currency: 'KES', email: 'duka@example.com' });
+    expect((await post('website/confirm', { reference: ref })).data.status).toBe('pending');
+    Object.assign(paystack.orders.get(ref), { status: 'success', amount: 100 }); // paid too little
+    expect((await post('website/confirm', { reference: ref })).data.status).toBe('failed');
+    expect(await site()).toBe(null);
+    const other = await player('Mwizi', 15);
+    expect((await other.call('website/confirm', { method: 'POST', body: { reference: ref } })).status).toBe(404);
+    // The webhook: a wrong signature does nothing, the right one settles the order once.
+    const ref2 = await start();
+    paystack.orders.get(ref2).status = 'success';
+    const raw = JSON.stringify({ event: 'charge.success', data: { reference: ref2 } });
+    const hook = (sig) => fetch(`${app.url}/api/paystack/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-paystack-signature': sig }, body: raw });
+    expect((await hook('00')).status).toBe(401);
+    expect(await site()).toBe(null);
+    const good = createHmac('sha512', 'sk_test_pretend').update(raw).digest('hex');
+    expect((await hook(good)).status).toBe(200);
+    expect((await hook(good)).status).toBe(200);
+    expect(await site()).toBe('https://www.duka.co.ke');
+    expect((await db.query("select count(*)::int n from payments where status = 'paid'")).rows[0].n).toBe(1);
+    expect((await post('website/pay', body)).status).toBe(409);
+    expect((await p.call('me', { method: 'PATCH', body: { website: 'duka-mpya.co.ke' }, as })).status).toBe(200);
+    expect(await site()).toBe('https://duka-mpya.co.ke');
+    [p, other].forEach((x) => x.ws.close());
   });
   it('refuses forged tokens, other websites and visitors', async () => {
     const forged = 'eyJhbGciOiJub25lIn0.' + Buffer.from('{"sub":"x"}').toString('base64url') + '.';
@@ -198,29 +248,44 @@ describe('security', () => {
 });
 
 describe('profile looks', () => {
-  it('lets players pick an animal and badge, but only trophies they have earned', async () => {
+  it('lets players dress their character and pick a badge, but only trophies they have earned', async () => {
     const p = await player('Dresser', 16);
     const patch = (body) => p.call('me', { method: 'PATCH', body });
-    expect((await patch({ avatar: 'rhino', role: 'content-creator' })).status).toBe(200);
+    expect((await patch({ avatar: '10905010100b', role: 'content-creator' })).status).toBe(200);
     expect((await patch({ avatar: '../../etc/passwd' })).status).toBe(400);
-    expect((await patch({ avatar: 'constructor' })).status).toBe(400);
+    expect((await patch({ avatar: 'lion' })).status).toBe(400);
+    expect((await patch({ avatar: 'z0905010100b' })).status).toBe(400);
     expect((await patch({ role: 'admin' })).status).toBe(400);
     expect((await patch({ showcase: ['trophy/overall-bronze'] })).status).toBe(403);
     await db.query('update player_statistics set points = 120, matches = 10 where profile_id = $1', [p.profileId]);
     expect((await patch({ showcase: ['trophy/overall-bronze', 'trophy/overall-silver'] })).status).toBe(200);
     expect((await patch({ showcase: ['trophy/overall-gold'] })).status).toBe(403);
     const seen = (await p.call('player/Dresser')).data;
-    expect(seen).toMatchObject({ avatar: 'rhino', role: 'content-creator', showcase: ['trophy/overall-bronze', 'trophy/overall-silver'] });
+    expect(seen).toMatchObject({ avatar: '10905010100b', role: 'content-creator', showcase: ['trophy/overall-bronze', 'trophy/overall-silver'] });
     await db.query('update player_statistics set points = 40 where profile_id = $1', [p.profileId]);
     expect((await p.call('player/Dresser')).data.showcase).toEqual(['trophy/overall-bronze']);
     p.ws.close();
   });
   it('has a picture for everything a player can pick', async () => {
-    const { ANIMALS, ROLES, TIERS } = await import('../../shared/showcase.js');
+    const { ROLES, TIERS } = await import('../../shared/showcase.js');
     const { CATEGORIES } = await import('../../shared/game.js');
     const medals = (await db.query('select id from achievements')).rows.map((r) => `medal/${r.id}`);
-    const all = [...Object.keys(ANIMALS).map((a) => `animal/${a}`), ...Object.keys(ROLES).map((r) => `role/${r}`), ...['overall', ...CATEGORIES.map((c) => c.id)].flatMap((s) => TIERS.map((t) => `trophy/${s}-${t}`)), ...medals];
-    for (const a of all) expect((await fetch(`${app.url}/art/${a}.svg`)).status, a).toBe(200);
+    const all = [...Object.keys(ROLES).map((r) => `role/${r}`), ...['overall', ...CATEGORIES.map((c) => c.id)].flatMap((s) => TIERS.map((t) => `trophy/${s}-${t}`)), ...medals];
+    for (const a of all) expect((await fetch(`${app.url}/art/${a}.webp`)).status, a).toBe(200);
+  });
+  it('has a layer and thumbnail for every piece in the wardrobe, and dresses characters on the server', async () => {
+    const { ITEMS, SLOTS, CHARACTERS, encode, layers, decode } = await import('../../shared/wardrobe.js');
+    const base = decode(CHARACTERS.him[2][1]);
+    for (const slot of SLOTS) for (const [id] of ITEMS[slot]) {
+      if (['none', 'bald', 'barefoot'].includes(id)) continue;
+      expect((await fetch(`${app.url}/wear/thumb/${slot}/${id}.webp`)).status, `${slot}/${id}`).toBe(200);
+      for (const x of layers(encode({ ...base, [slot]: id }))) expect((await fetch(`${app.url}/wear/${x}.webp`)).status, x).toBe(200);
+    }
+    for (const [, code] of [...CHARACTERS.him, ...CHARACTERS.her]) for (const end of ['', '-face']) {
+      const r = await fetch(`${app.url}/avatar/${code}${end}.webp`);
+      expect([r.status, r.headers.get('content-type')]).toEqual([200, 'image/webp']);
+    }
+    expect((await fetch(`${app.url}/avatar/zzzzzzzzzzzz.webp`)).status).toBe(404);
   });
 });
 
@@ -262,7 +327,7 @@ describe('admin and accounts', () => {
 describe('pages for search engines and shared links', () => {
   it('serves titles, previews, a sitemap and a picture', async () => {
     const home = await (await fetch(app.url)).text();
-    expect(home).toContain("SmartyCounty — Kenya&#39;s Smartest County Quiz Game");
+    expect(home).toContain("County Battle — Kenya&#39;s Smartest County Quiz Game");
     expect(home).not.toContain('postgres');
     const { slug } = (await db.query("select s.slug from shareable_results s join matches m on m.id = s.match_id join profiles p on p.id = s.profile_id where m.status = 'completed' and p.status = 'active' limit 1")).rows[0];
     const page = await (await fetch(`${app.url}/r/${slug}`)).text();
