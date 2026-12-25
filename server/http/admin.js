@@ -7,8 +7,7 @@ import { queue } from '../game/lobby.js';
 import { live, byPlayer } from '../game/match.js';
 import { players, online, sendTo } from '../game/hub.js';
 import { clearBoards } from '../rankings.js';
-import { GENERATORS } from '../questions/index.js';
-import { MATH } from '../questions/math.js';
+import { ENGINE } from '../questions/index.js';
 import { categoryById, DIFFICULTIES } from '../../shared/game.js';
 import { countyById } from '../../shared/counties.js';
 import { USERNAME_RE } from '../../shared/social.js';
@@ -134,8 +133,8 @@ const admin = {
   },
   // A look at what the generators make, for checking by eye.
   'GET questions/generated': async ({ q }) => {
-    const level = DIFFICULTIES.includes(q.get('difficulty')) ? q.get('difficulty') : 'standard', cat = categoryById(q.get('category'))?.id ?? 'math';
-    const makers = cat === 'math' ? Object.values(MATH[level]) : GENERATORS[cat][level];
+    const cat = categoryById(q.get('category'))?.id ?? 'math';
+    const makers = ENGINE[cat].length < 6 ? Array(12).fill(ENGINE[cat]).flat().slice(0, 12) : ENGINE[cat];
     return makers.map((make) => { const x = make(); return { type: x.type, text: x.text, payload: x.payload, options: x.options, correct: x.correctIndex, explanation: x.explanation, seconds: x.timeLimitMs / 1000 }; });
   },
 

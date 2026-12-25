@@ -9,7 +9,7 @@ import { randomCharacter } from '../../shared/wardrobe.js';
 import { POINTS } from '../../shared/game.js';
 
 const NAMES = ['Wanjiku', 'Otieno', 'Kiprop', 'Mutua', 'Achieng', 'Barasa', 'Nyambura', 'Chebet', 'Kamau', 'Mwende', 'Omondi', 'Halima', 'Kipchumba', 'Nafula', 'Moraa', 'Juma', 'Lekishon', 'Wambui', 'Abdi', 'Kerubo', 'Mwangi', 'Zawadi', 'Ekai', 'Muthoni'];
-const RIGHT = { standard: 0.62, advanced: 0.48 };
+const RIGHT = { standard: 0.52, advanced: 0.42 };
 
 export class Practice extends Match {
   constructor({ player, categoryId, difficulty }) {

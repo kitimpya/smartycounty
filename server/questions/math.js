@@ -139,4 +139,4 @@ export function mathSet(level, count) {
 
 // The one simple sum that opens a match.
 const WARM = { standard: ['addition', 'subtraction', 'multiplication', 'division', 'missingNumber', 'sequence'], advanced: ['findX', 'percentage', 'fraction', 'bodmas', 'mental'] };
-export const warmMath = (level) => standard[pick(WARM[level])]();
+export const warmMath = (level) => (level === 'hard' ? advanced[pick(['division', 'percentage', 'missingNumber'])]() : standard[pick(WARM[level])]());

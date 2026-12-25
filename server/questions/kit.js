@@ -39,6 +39,7 @@ export function build({ type, text, answer, wrong, explanation = '', seconds = 1
 
 // Believable wrong numbers: near misses first, then anything close by.
 export function numbersNear(answer, extra = [], { min = -Infinity } = {}) {
+  if (!Number.isSafeInteger(answer)) throw new Error(`numbersNear needs a whole number, got ${answer}`);
   const out = [];
   const add = (n) => { if (Number.isInteger(n) && n !== answer && n >= min && !out.includes(n)) out.push(n); };
   shuffle(extra).forEach(add);

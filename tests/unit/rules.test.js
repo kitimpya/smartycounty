@@ -4,7 +4,10 @@ import { COUNTIES } from '../../shared/counties.js';
 import { CATEGORIES } from '../../shared/game.js';
 import { MATH } from '../../server/questions/math.js';
 import { makePuzzle, solve } from '../../server/questions/sudoku.js';
-import { GENERATORS } from '../../server/questions/index.js';
+import { FACTS } from '../../server/questions/facts.js';
+import { WORDS } from '../../server/questions/words.js';
+
+const GENERATORS = { general: WORDS, ...FACTS };
 
 describe('counties and categories', () => {
   it('has all 47 counties with their official codes', () => {

@@ -17,7 +17,7 @@ import { CATEGORIES } from '../../shared/game.js';
 let off, onMe, data = JSON.parse(document.getElementById('boot')?.textContent || 'null'); // the server puts the first numbers in the page
 
 const leader = (id) => { const l = data?.leaders[id], c = CATEGORIES.find((x) => x.id === id).name; return l ? html`Leading county in ${c}: <b>${l.county}</b>, ${n(l.points)} points` : data ? html`No county leads ${c} yet. Be the first.` : html`&nbsp;`; };
-const levels = [['standard', 'Standard', 'One easy, four hard'], ['advanced', 'Advanced', 'For experts']];
+const levels = [['standard', 'Standard', 'Hard questions'], ['advanced', 'Advanced', 'Even harder']];
 
 const countyRows = (rows) => (rows.length ? html`<ol class="mini">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span><a class="with-flag" href="/county/${r.slug}">${flag(r.name)}${r.name}</a><b class="num">${n(r.points)}</b><div class="meter"><i style="width:${Math.max(2, (r.points / rows[0].points) * 100)}%"></i></div></li>`)}</ol>` : html`<p class="empty">No ranked matches yet. Win one and your county goes straight to the top.</p>`);
 const playerRows = (rows) => (rows.length ? html`<ol class="mini faces">${rows.map((r) => html`<li><span class="rank num">${r.rank}</span>${avatar(r.avatar, 34)}<span><a href="/u/${r.username}">${r.username}</a><small class="with-flag">${flag(r.county)}${r.county}</small></span><b class="num">${n(r.points)}</b></li>`)}</ol>` : html`<p class="empty">Nobody has scored yet. The first name here could be yours.</p>`);

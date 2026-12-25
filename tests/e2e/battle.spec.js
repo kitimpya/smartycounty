@@ -493,6 +493,13 @@ test('a question fits every screen, with every quick message in view', async ({ 
   await p.getByRole('button', { name: 'Play a Stranger' }).click();
   await expect(p.locator(`.battle ${thing}`)).toBeVisible({ timeout: 25000 });
   const seen = [];
+  // The longest names and events the engine can come up with.
+  await p.evaluate((quiz) => {
+    const long = quiz === 'Flags' ? ['United Arab Emirates', 'Dominican Republic', 'Bosnia and Herzegovina', 'Trinidad and Tobago'] : ['The East Africa Protectorate is declared', 'Wangari Maathai wins the Nobel Peace Prize', 'Eliud Mathu joins the Legislative Council', 'The first Lancaster House conference'];
+    if (quiz !== 'Flags') document.querySelector('.q').textContent = 'Which of these countries became independent first?';
+    document.querySelector('.answers').classList.add('wordy');
+    document.querySelectorAll('.answer').forEach((b, i) => { b.children[1].textContent = long[i]; });
+  }, quiz);
   for (const [w, h] of [[320, 568], [360, 560], [360, 640], [375, 667], [390, 664], [412, 915], [430, 932], [600, 960], [768, 1024], [1024, 768], [1366, 650], [1920, 1080], [740, 360], [844, 390]]) {
     await p.setViewportSize({ width: w, height: h });
     seen.push(await p.evaluate(({ w, h }) => {
