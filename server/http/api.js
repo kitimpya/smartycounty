@@ -3,6 +3,7 @@ import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, isAdminE
 import { json, fail, readJson } from './kit.js';
 import { countyBoard, playerBoard, streakBoard, hallOfFame, home, publicProfile, findPlayer, profileDetails, history, statsFor, clearBoards } from '../rankings.js';
 import { dailyFor, nextQuestion, answerQuestion } from '../daily.js';
+import { publicKey, validSubscription } from '../push.js';
 import { createShare, getShare, SHARE_KINDS } from '../share.js';
 import { createChallenge } from '../game/lobby.js';
 import { byPlayer } from '../game/match.js';
@@ -109,6 +110,22 @@ const routes = {
   'GET /api/result/:slug': async ({ p }) => [await getShare(p.slug) ?? fail(404, 'We could not find that result.')],
 
   'GET /api/me': async (ctx) => [await aboutMe(ctx)],
+  // Reminders. The browser gives us an address that only its own push service understands.
+  'GET /api/push/key': async () => [{ key: await publicKey() }],
+  'PUT /api/me/push': async (ctx) => {
+    const p = await active(ctx), b = await readJson(ctx.req);
+    if (!allow(`push:${p.id}`, 30, 3600)) fail(429, 'You have changed this a lot. Try again later.');
+    if (!validSubscription(b)) fail(400, 'This browser cannot get reminders.');
+    await db.query(`insert into private.push_subscriptions (endpoint, profile_id, p256dh, auth, evening, county) values ($1,$2,$3,$4,$5,$6)
+      on conflict (endpoint) do update set profile_id = $2, p256dh = $3, auth = $4, evening = $5, county = $6`, [b.endpoint, p.id, b.keys.p256dh, b.keys.auth, b.evening !== false, b.county !== false]);
+    await db.query('delete from private.push_subscriptions where profile_id = $1 and endpoint not in (select endpoint from private.push_subscriptions where profile_id = $1 order by created_at desc limit 8)', [p.id]);
+    return [{ ok: true }];
+  },
+  'DELETE /api/me/push': async (ctx) => {
+    const p = await me(ctx), b = await readJson(ctx.req);
+    await db.query('delete from private.push_subscriptions where endpoint = $1 and profile_id = $2', [String(b.endpoint), p.id]);
+    return [{ ok: true }];
+  },
   // Everything the dashboard shows, in one answer.
   'GET /api/me/dash': async (ctx) => {
     const p = ctx.user && await profileFor(ctx.user);
@@ -247,6 +264,7 @@ const routes = {
       await c.query('delete from active_sessions where profile_id = $1', [p.id]);
       await c.query('delete from shareable_results where profile_id = $1', [p.id]);
       await c.query("update profiles set status = 'deleted', username = 'deleted-' || left(id::text, 8), show_social = false, allow_indexing = false, role_badge = null, showcase = '{}', website = null, auth_user_id = null where id = $1", [p.id]);
+      await c.query('delete from private.push_subscriptions where profile_id = $1', [p.id]);
       await c.query('delete from private.guest_keys where profile_id = $1', [p.id]);
       await c.query('delete from private.email_claims where profile_id = $1', [p.id]);
       await c.query('delete from friends where profile_id = $1 or friend_id = $1', [p.id]);

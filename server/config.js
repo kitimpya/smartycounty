@@ -43,6 +43,9 @@ export const config = {
   resendKey: env.RESEND_API_KEY || '',
   resendUrl: url('RESEND_API_URL', 'https://api.resend.com'),
   mailFrom: env.MAIL_FROM || `County Battle <${CONTACT_EMAIL}>`,
+  contact: CONTACT_EMAIL,
+  // Extra push services, only for tests.
+  pushHosts: new Set((env.PUSH_HOSTS || '').split(',').filter(Boolean)),
   // Who may open /admin, separated by commas. They log in there with a code sent to that email.
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   // Google Tag Manager. Set GTM_ID to nothing to switch analytics off. It never runs on a test address.

@@ -92,7 +92,7 @@ const shared = {
     paintBar();
   },
   reload: () => location.reload(),
-  async logout() { signOut(); await loadMe(true); reconnect(); toast('You are logged out.'); await go('/'); },
+  async logout() { await (await import('./lib/remind.js')).quiet(); signOut(); await loadMe(true); reconnect(); toast('You are logged out.'); await go('/'); },
   // The big Play button on phones uses the last category and level.
   async quickPlay() { const { ensurePlayer } = await import('./lib/guest.js'); if (await ensurePlayer()) await go(`/play?category=${prefs.category}&level=${prefs.difficulty}`); },
   // Makes a private link for one friend, from any page. It uses the last category and level.

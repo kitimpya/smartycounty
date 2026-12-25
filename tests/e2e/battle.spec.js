@@ -7,6 +7,8 @@ const shots = process.env.SHOTS;
 test.beforeAll(async () => {
   const made = await createDatabase();
   db = made.db;
+  // Quiz night is always a few hours away, so the other tests count ordinary points.
+  await db.query('update private.game_config set value = $1 where key = $2', [JSON.stringify(((Date.now() / 3600000) + 3 + 5) % 24), 'quiz_night_hour']);
   auth = await startAuth(db, 4201);
   post = await startPaystack(4202);
   app = await startServer({ port: 4200, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: post.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: post.url, ADMIN_EMAILS: 'admin@example.com' } });
@@ -536,5 +538,38 @@ test('the dashboard opens at once, even while the server is slow', async ({ brow
   await p.waitForTimeout(3500);
   await expect(p.locator('.dash-me b')).toHaveText('HarakaTena');
   expect(p.problems).toEqual([]);
+  await p.context().close();
+});
+
+test('quiz night shows on the home page, and reminders are asked for only on a tap', async ({ browser }) => {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  await p.addInitScript(() => {
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-device-1234', toJSON: () => ({ endpoint: sub.endpoint, keys: { p256dh: btoa(String.fromCharCode(4, ...new Uint8Array(64))).replace(/=/g, ''), auth: 'AAAAAAAAAAAAAAAAAAAAAA' } }), unsubscribe: async () => { window.sub = null; return true; } };
+    window.asked = 0; window.sub = null;
+    Object.defineProperty(Notification, 'permission', { get: () => (window.asked ? 'granted' : 'default') });
+    Notification.requestPermission = async () => { window.asked++; return 'granted'; };
+    PushManager.prototype.getSubscription = async () => window.sub;
+    PushManager.prototype.subscribe = async () => (window.sub = sub);
+  });
+  await p.goto(app.url);
+  await expect(p.locator('.night')).toContainText('Double points');
+  await expect(p.locator('#remind')).toHaveCount(0); // nobody is asked before they have played
+  await p.getByLabel('Your county').fill('Kwale'); await p.getByRole('option', { name: 'Kwale' }).click();
+  await p.getByRole('button', { name: 'Play a Stranger' }).click();
+  await expect(p.locator('.mid')).toContainText('Question 1 of 5', { timeout: 25000 });
+  await p.getByRole('button', { name: 'Leave match' }).click();
+  await p.locator('dialog button.danger, dialog button.primary').first().click();
+  await expect(p.locator('#remind')).toBeVisible({ timeout: 10000 });
+  await p.goto(app.url);
+  await snap(p, 'home-night', true);
+  expect(await p.evaluate(() => window.asked)).toBe(0);
+  await p.getByRole('button', { name: 'Remind me' }).click();
+  await expect(p.locator('#toasts')).toContainText('Reminders are on.');
+  await expect(p.locator('#remind')).toHaveCount(0);
+  expect((await db.query('select evening, county from private.push_subscriptions')).rows).toEqual([{ evening: true, county: true }]);
+  await p.goto(`${app.url}/me`);
+  await p.getByRole('button', { name: 'Settings' }).first().click();
+  await expect(p.getByLabel('Quiz night')).toBeChecked();
+  await snap(p, 'settings-remind', true);
   await p.context().close();
 });

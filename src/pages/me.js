@@ -12,6 +12,7 @@ import { ICONS } from '../lib/icons.js';
 import { COUNTIES } from '../../shared/counties.js';
 import { avatar, flag } from '../lib/art.js';
 import { wardrobe, lookActions } from '../lib/wardrobe.js';
+import { remindBox, remindActions, quiet } from '../lib/remind.js';
 import { followRow } from '../lib/follow.js';
 import { bannerOf, bannerPicker } from '../lib/banner.js';
 import { mark } from '../lib/icons.js';
@@ -89,6 +90,7 @@ const VIEWS = {
     return html`${dashHead('Settings', anonymous ? 'You are playing as a guest.' : `Logged in as ${email}.`)}
       <section class="patch stack-l"><form class="field" data-submit="rename"><label for="username">Username</label><div class="row"><input class="input" style="flex:1 1 200px;width:auto" id="username" name="username" maxlength="20" autocapitalize="off" spellcheck="false" value="${profile.username}"><button class="btn">Save</button></div><p class="help">3 to 20 letters or numbers. Links to your old name stop working.</p></form>
       <div class="field"><label for="change">County</label><div class="row"><select class="input" style="flex:1 1 200px;width:auto" id="change">${[...COUNTIES].sort((a, b) => a.name.localeCompare(b.name)).map((c) => html`<option value="${c.id}" ${c.id === profile.countyId ? html`selected` : ''}>${c.name}</option>`)}</select><button class="btn" data-act="county">Change county</button></div><p class="help">Once you have played a ranked match you can change county every ${countyChangeDays} days. Points you have earned stay with the old county.</p></div></section>
+      ${remindBox()}
       <section class="patch stack"><h2>Account</h2><div class="row"><button class="btn" data-act="share">Copy my profile link</button>${anonymous ? html`<a class="btn primary" href="/join">Make my profile</a>` : html`<button class="btn" data-act="out">Log out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></section>`;
   },
 };
@@ -146,6 +148,7 @@ export default {
   leave() { on = false; if (p && hasSession() && p.username === state.me?.profile?.username) keep('dash', { me: state.me, player: p, activity }); },
   actions: {
     ...lookActions,
+    ...remindActions,
     async tab(b) {
       tab = b.dataset.id;
       if (tab === 'friends') await loadFriends();
@@ -172,8 +175,8 @@ export default {
     async buySite(form) { const { url } = await api('website/pay', { method: 'POST', body: { website: form.website.value } }); location.assign(url); },
     async verify(b) { await api('me/verify', { method: 'POST', body: {} }); b.disabled = true; b.textContent = 'Waiting for our check'; toast('Thank you. We will check your bio soon.'); },
     async appeal(form) { await api('appeal', { method: 'POST', body: { message: form.message.value } }); await refresh(); },
-    async out() { signOut(); await loadMe(true); reconnect(); go('/'); },
-    async remove() { if (!(await confirmBox('Delete your account?', 'Your username, social link, email and shared results are removed for good. The points you earned stay with your county, without your name. This cannot be undone.', 'Delete my account', true))) return; await api('me', { method: 'DELETE' }); signOut(); forget(); await loadMe(true); reconnect(); await go('/'); toast('Your account has been deleted.'); },
+    async out() { await quiet(); signOut(); await loadMe(true); reconnect(); go('/'); },
+    async remove() { if (!(await confirmBox('Delete your account?', 'Your username, social link, email and shared results are removed for good. The points you earned stay with your county, without your name. This cannot be undone.', 'Delete my account', true))) return; await api('me', { method: 'DELETE' }); quiet(); signOut(); forget(); await loadMe(true); reconnect(); await go('/'); toast('Your account has been deleted.'); },
     async page(b) { render($('#history'), historyTable(await api(`player/${encodeURIComponent(p.username)}/matches?page=${b.dataset.p}`), true)); labelCells($('#history')); },
   },
 };

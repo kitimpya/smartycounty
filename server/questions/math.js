@@ -131,8 +131,12 @@ const ORDER = {
   standard: ['addition', 'subtraction', 'multiplication', 'missingNumber', 'division', 'squareRoot', 'sequence', 'bodmas', 'percentage', 'fraction', 'findX', 'mental', 'sudoku'],
   advanced: ['multiplication', 'division', 'missingNumber', 'squareRoot', 'mental', 'percentage', 'bodmas', 'sequence', 'simultaneous', 'algebra', 'fraction', 'sudoku'],
 };
-// Five different kinds of question, so no match is all the same thing, going from easy to hard.
+// Different kinds of question, so no match is all the same thing, going from quick to long.
 export function mathSet(level, count) {
   const at = (k) => ORDER[level].indexOf(k);
   return shuffle(Object.keys(MATH[level])).slice(0, count).sort((a, b) => at(a) - at(b)).map((k) => MATH[level][k]());
 }
+
+// The one simple sum that opens a match.
+const WARM = { standard: ['addition', 'subtraction', 'multiplication', 'division', 'missingNumber', 'sequence'], advanced: ['findX', 'percentage', 'fraction', 'bodmas', 'mental'] };
+export const warmMath = (level) => standard[pick(WARM[level])]();

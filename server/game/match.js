@@ -1,4 +1,5 @@
 // One battle, from "found" to "finished". The server owns the clock, the answers and the score.
+import { nightAt, isOn } from '../../shared/night.js';
 import { db, one, many, tx, gameConfig } from '../db.js';
 import { sendTo, players } from './hub.js';
 import { pickQuestions } from '../questions/index.js';
@@ -36,14 +37,16 @@ export class Match {
     return this.seats.map((s) => ({ id: s.id, username: s.username, avatar: s.avatar, county: s.bot ? COMPUTER : countyById(s.countyId).name, bot: !!s.bot, score: s.score, away: !!s.away }));
   }
   intro(id) {
-    return { t: 'matched', matchId: this.id ?? null, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, players: this.view(), you: this.seats.findIndex((s) => s.id === id) };
+    return { t: 'matched', matchId: this.id ?? null, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, double: !!this.double, players: this.view(), you: this.seats.findIndex((s) => s.id === id) };
   }
 
   async prepare() {
     try {
-      this.questions = await pickQuestions(db, { categoryId: this.categoryId, difficulty: this.difficulty, profileIds: this.seats.map((s) => s.id), config: await gameConfig() });
+      const cfg = await gameConfig();
+      this.double = this.mode === 'ranked' && isOn(nightAt(cfg));
+      this.questions = await pickQuestions(db, { categoryId: this.categoryId, difficulty: this.difficulty, profileIds: this.seats.map((s) => s.id), config: cfg });
       await tx(async (c) => {
-        this.id = (await c.query('insert into matches (category_id, difficulty, mode) values ($1,$2,$3) returning id', [this.categoryId, this.difficulty, this.mode])).rows[0].id;
+        this.id = (await c.query('insert into matches (category_id, difficulty, mode, multiplier) values ($1,$2,$3,$4) returning id', [this.categoryId, this.difficulty, this.mode, this.double ? 2 : 1])).rows[0].id;
         await c.query('insert into match_players (match_id, profile_id, seat, county_id) values ($1,$2,0,$3),($1,$4,1,$5)',
           [this.id, this.seats[0].id, this.seats[0].countyId, this.seats[1].id, this.seats[1].countyId]);
         const { rows } = await c.query(
@@ -245,15 +248,15 @@ export class Match {
        left join player_statistics st on st.profile_id = mp.profile_id
        left join player_category_statistics pc on pc.profile_id = mp.profile_id and pc.category_id = $2
        where mp.match_id = $1 order by mp.seat`, [this.id, this.categoryId]);
-    const ranked = this.mode === 'ranked';
+    const ranked = this.mode === 'ranked', times = this.double ? 2 : 1;
     const list = rows.map((r) => ({
       id: r.id, username: r.username, avatar: r.avatar, role: r.role_badge, county: countyById(r.county_id).name, outcome: r.outcome, abandoned: abandoned.includes(r.id),
-      score: r.answer_points, bonus: r.bonus_points, total: r.answer_points + r.bonus_points,
+      score: r.answer_points, bonus: r.bonus_points, total: (r.answer_points + r.bonus_points) * times,
       correct: r.correct, incorrect: r.incorrect, unanswered: r.unanswered,
       streak: r.streak_after, bestStreak: r.best_streak_after,
       nationalRank: ranked ? r.national_rank : null, countyRank: ranked ? r.county_rank : null, achievements: r.achievements,
       points: ranked ? { overall: r.all_points, category: r.cat_points } : null,
-      trophies: ranked ? [['overall', r.all_points], [this.categoryId, r.cat_points]].flatMap(([scope, now]) => TIERS.filter((t) => now >= need(scope, t) && now - r.answer_points - r.bonus_points < need(scope, t)).map((t) => `trophy/${scope}-${t}`)) : [],
+      trophies: ranked ? [['overall', r.all_points], [this.categoryId, r.cat_points]].flatMap(([scope, now]) => TIERS.filter((t) => now >= need(scope, t) && now - (r.answer_points + r.bonus_points) * times < need(scope, t)).map((t) => `trophy/${scope}-${t}`)) : [],
     }));
     const slugs = await createMatchShares(this, list);
     // How far each county is behind the one above it.
@@ -266,7 +269,7 @@ export class Match {
 
   sendResult(s) {
     const i = this.seats.indexOf(s);
-    sendTo(s.id, { t: 'result', matchId: this.id, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, you: i, players: this.results.list, slug: this.results.slugs[s.id], canRematch: !s.gone && !this.other(s).gone });
+    sendTo(s.id, { t: 'result', matchId: this.id, mode: this.mode, category: this.categoryId, difficulty: this.difficulty, double: !!this.double, you: i, players: this.results.list, slug: this.results.slugs[s.id], canRematch: !s.gone && !this.other(s).gone });
   }
 
   async cancel(reason) {

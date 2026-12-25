@@ -10,6 +10,7 @@ import { verifyToken, clientIp, allow } from './auth.js';
 import { attach, broadcast } from './game/hub.js';
 import { queue } from './game/lobby.js';
 import { live } from './game/match.js';
+import { startReminders } from './push.js';
 import { dailyRanks, keepBoards } from './rankings.js';
 import { handleApi } from './http/api.js';
 import './http/admin.js';
@@ -130,6 +131,7 @@ await db.query('update active_sessions set disconnected_at = now() where disconn
 await dailyRanks();
 await stayReady();
 await keepBoards();
+startReminders();
 setInterval(dailyRanks, 15 * 60000).unref();
 setInterval(() => {
   db.query("delete from active_sessions where connected_at < now() - interval '30 days'").catch(() => {});

@@ -1,14 +1,19 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createECDH, createHmac, randomBytes } from 'node:crypto';
+import { createServer as createSecure } from 'node:https';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createDatabase, startAuth, startServer, startPaystack, makePlayer, playMatch } from '../helpers/harness.js';
 
 let db, auth, app, paystack;
 beforeAll(async () => {
   const made = await createDatabase();
   db = made.db;
+  // Quiz night has its own test. The rest expect ordinary points at any time of day.
+  await db.query("update private.game_config set value = 'false' where key = 'quiz_night'");
   auth = await startAuth(db, 4101);
   paystack = await startPaystack(4102);
-  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: paystack.url, ADMIN_EMAILS: 'boss@example.com, second@example.com' } });
+  app = await startServer({ port: 4100, databaseUrl: made.url, supabaseUrl: auth.base, env: { PAYSTACK_SECRET_KEY: 'sk_test_pretend', PAYSTACK_API_URL: paystack.url, RESEND_API_KEY: 'pretend', RESEND_API_URL: paystack.url, ADMIN_EMAILS: 'boss@example.com, second@example.com', PUSH_HOSTS: 'localhost:4103', REMIND_EVERY_MS: '1000', NODE_TLS_REJECT_UNAUTHORIZED: '0' } });
 });
 afterAll(async () => { await app?.stop(); auth?.close(); paystack?.close(); await db?.end(); });
 
@@ -22,6 +27,7 @@ const county = async (id) => (await db.query('select * from county_statistics wh
 // The main sitemap, then every group it points to.
 const wholeMap = async () => { const main = await (await fetch(`${app.url}/sitemap.xml`)).text(); return (await Promise.all([...main.matchAll(/<loc>([^<]+)<\/loc>/g)].map(async (m) => (await fetch(m[1])).text()))).join('\n'); };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const quizNight = async (startsIn, minutes = 60) => { const h = ((Date.now() + 3 * 3600000 + startsIn * 60000) % 86400000) / 3600000; for (const [k, v] of [['quiz_night', true], ['quiz_night_hour', h], ['quiz_night_minutes', minutes]]) await db.query('update private.game_config set value = $2 where key = $1', [k, JSON.stringify(v)]); await pause(21000); };
 
 describe('ranked matches', () => {
   let a, b, result;
@@ -554,4 +560,50 @@ describe('pages for search engines and shared links', () => {
       expect([r.status, r.headers.get('location')]).toEqual([301, to]);
     }
   });
+});
+
+describe('quiz night and reminders', () => {
+  it('counts ranked matches double inside the hour, and only once', async () => {
+    await quizNight(-10);
+    const [a, b] = await Promise.all([player('NightOwl', 11), player('NightBat', 12)]);
+    const night = await a.wait('night', undefined, 100).catch(() => a.log.find((m) => m.t === 'night'));
+    expect(night.night.start).toBeLessThan(Date.now()); expect(night.night.end).toBeGreaterThan(Date.now());
+    const [r] = await playMatch(db, [a, b], [() => 'right', (i) => (i < 1 ? 'right' : 'wrong')], async () => { a.queue(); b.queue(); });
+    const [pa, pb] = ['NightOwl', 'NightBat'].map((n) => r.players.find((p) => p.username === n));
+    expect(r.double).toBe(true);
+    expect([pa.score, pa.bonus, pa.total, pb.total]).toEqual([15, 3, 36, 6]);
+    expect([(await totals(a)).points, (await totals(b)).points]).toEqual([36, 6]);
+    expect((await county(11)).points).toBe(36);
+    await db.query("update private.game_config set value = 'false' where key = 'quiz_night'");
+    [a, b].forEach((p) => p.ws.close());
+  }, 150000);
+
+  it('sends the evening reminder once, to people who asked, and forgets browsers that are gone', async () => {
+    execSync('openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/push.key -out /tmp/push.crt -days 2 -subj /CN=localhost 2>/dev/null');
+    const got = [];
+    const service = createSecure({ key: readFileSync('/tmp/push.key'), cert: readFileSync('/tmp/push.crt') }, (req, res) => { got.push([req.url, req.headers.authorization]); req.resume(); res.writeHead(req.url === '/gone' ? 410 : 201).end(); });
+    await new Promise((r) => service.listen(4103, r));
+    const keys = () => { const e = createECDH('prime256v1'); e.generateKeys(); return { p256dh: e.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') }; };
+    const [p, q, off] = await Promise.all([player('Reminded', 13), player('GoneAway', 14), player('NoThanks', 15)]);
+    const put = (who, path, more) => who.call('me/push', { method: 'PUT', body: { endpoint: `https://localhost:4103/${path}`, keys: keys(), ...more } });
+    expect((await put(p, 'reminded')).status).toBe(200);
+    expect((await put(q, 'gone')).status).toBe(200);
+    expect((await put(off, 'silent', { evening: false })).status).toBe(200);
+    // Our server must never be sent to an address that is not a push service.
+    for (const endpoint of ['https://example.com/x', 'http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com.evil.com/x', 'https://fcm.googleapis.com:8443/x']) expect((await p.call('me/push', { method: 'PUT', body: { endpoint, keys: keys() } })).status).toBe(400);
+    await db.query('delete from private.push_log'); // the test before this one used up today's
+    await quizNight(4);
+    await pause(6000);
+    expect(got.map(([url]) => url).sort()).toEqual(['/gone', '/reminded']);
+    expect(got[0][1]).toMatch(/^vapid t=/);
+    const left = async () => (await db.query('select endpoint from private.push_subscriptions order by endpoint')).rows.map((r) => r.endpoint.split('/').pop());
+    expect(await left()).toEqual(['reminded', 'silent']);
+    // Nobody else can remove it, but its owner can.
+    await q.call('me/push', { method: 'DELETE', body: { endpoint: 'https://localhost:4103/reminded' } });
+    expect(await left()).toContain('reminded');
+    await p.call('me/push', { method: 'DELETE', body: { endpoint: 'https://localhost:4103/reminded' } });
+    expect(await left()).toEqual(['silent']);
+    await db.query("update private.game_config set value = 'false' where key = 'quiz_night'");
+    service.close(); [p, q, off].forEach((x) => x.ws.close());
+  }, 120000);
 });

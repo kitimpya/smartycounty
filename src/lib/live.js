@@ -6,7 +6,7 @@ export const listen = (fn) => { listeners.add(fn); return () => listeners.delete
 const emit = (m) => listeners.forEach((fn) => fn(m));
 
 let ws, tries = 0, retry, offset = 0, bestTrip = Infinity, stopped = false;
-export const live = { online: null, ready: false, connected: false };
+export const live = { night: null, online: null, ready: false, connected: false };
 export const serverNow = () => Date.now() + offset;
 export const send = (m) => { if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
 
@@ -29,6 +29,7 @@ export function connect() {
       return;
     }
     if (m.t === 'hello') live.online = m.online;
+    if (m.t === 'night') live.night = m.night;
     if (m.t === 'online') live.online = m.n;
     if (m.t === 'ready') live.ready = true;
     if (m.t === 'replaced') stopped = true;

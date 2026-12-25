@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
-import { db } from '../db.js';
+import { db, gameConfig } from '../db.js';
+import { nightAt } from '../../shared/night.js';
 import { verifyToken, profileFor, clientIp, hash, allow } from '../auth.js';
 
 // Changes with every new version of the site, so a page left open knows when it is out of date.
@@ -60,6 +61,7 @@ function connected(ws, req, ip) {
   ws.meta = { ip: hash(ip), device: hash(String(req.headers['user-agent'] ?? '')) };
   ws.on('pong', () => { ws.alive = true; });
   send(ws, { t: 'hello', online: online(), now: Date.now(), build: BUILD });
+  gameConfig().then((cfg) => send(ws, { t: 'night', night: nightAt(cfg) })).catch(() => {});
 
   let count = 0, since = Date.now();
   ws.on('message', async (raw) => {

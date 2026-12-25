@@ -30,3 +30,18 @@ self.addEventListener('fetch', (e) => {
     return r;
   })());
 });
+// Reminders the person asked for.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* shown with the standard words */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'County Battle', { body: m.body || 'Your county needs you.', icon: '/icon-192.png', tag: m.tag || 'news', data: { url: m.url || '/' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || '/', location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+    const open = all.find((c) => new URL(c.url).pathname !== '/play');
+    return open ? open.focus().then((c) => c.navigate(url.href)).catch(() => self.clients.openWindow(url.href)) : self.clients.openWindow(url.href);
+  }));
+});
