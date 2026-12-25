@@ -6,13 +6,11 @@ import { QUESTIONS_PER_MATCH } from '../../shared/game.js';
 
 export const GENERATORS = { general: WORDS, ...FACTS };
 // How many of the five come from the question bank. The rest are generated.
-const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3, football: 4, sports: 5, history: 5, funny: 5, flags: 0, shapes: 0, capitals: 0 };
+const FROM_BANK = { general: 3, technology: 3, science: 3, geography: 3, football: 4, sports: 5, history: 5, funny: 5, flags: 1, shapes: 1, capitals: 2, math: 1 };
 const HARD = { easy: 0, medium: 1, hard: 0, expert: 1 };
 const LEVELS = { standard: ['easy', 'medium'], advanced: ['hard', 'expert'] };
 
 export async function pickQuestions(db, { categoryId, difficulty, profileIds, config }) {
-  if (categoryId === 'math') return mathSet(difficulty, QUESTIONS_PER_MATCH);
-
   // Questions neither player has seen lately come first, then the ones seen longest ago.
   const { rows } = await db.query(
     `with seen as (
@@ -32,6 +30,8 @@ export async function pickQuestions(db, { categoryId, difficulty, profileIds, co
     answer: q.options[q.correct_index], wrong: q.options.filter((_, i) => i !== q.correct_index),
     explanation: q.explanation, seconds: q.time_limit_seconds,
   }) }));
+  // Mathematics keeps its own order. A written puzzle opens the set when there is one.
+  if (categoryId === 'math') return [...set.map(({ hard, ...q }) => q), ...mathSet(difficulty, QUESTIONS_PER_MATCH - set.length)];
   const used = new Set(set.map((q) => q.fingerprint));
   const makers = shuffle(GENERATORS[categoryId]?.[difficulty] ?? []);
   if (!makers.length && set.length < QUESTIONS_PER_MATCH) throw new Error(`not enough ${difficulty} questions in ${categoryId}`);

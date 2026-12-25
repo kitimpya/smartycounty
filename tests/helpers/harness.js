@@ -31,6 +31,7 @@ function sampleQuestions() {
   for (const category of ['general', 'technology', 'science', 'geography', 'football', 'sports', 'history', 'funny']) for (const difficulty of ['easy', 'medium', 'hard', 'expert']) for (let i = 0; i < 6; i++) {
     out.push({ category, difficulty, text: `Sample ${category} ${difficulty} question ${i}`, options: ['Right', 'Wrong one', 'Wrong two', 'Wrong three'], correct: 0, explanation: 'Because this is a test.' });
   }
+  for (const category of ['math', 'capitals']) for (const difficulty of ['easy', 'hard']) out.push({ category, difficulty, text: `Sample ${category} ${difficulty} puzzle`, options: ['Right', 'Wrong one', 'Wrong two', 'Wrong three'], correct: 0, explanation: 'Because this is a test.' });
   return out;
 }
 
