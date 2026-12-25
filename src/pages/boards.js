@@ -1,5 +1,6 @@
 import { html, render, $, n, debounce } from '../lib/dom.js';
 import { api } from '../lib/net.js';
+import { quick } from '../lib/saved.js';
 import { listen } from '../lib/live.js';
 import { state, loadMe } from '../lib/state.js';
 import { avatar, figure, flag } from '../lib/art.js';
@@ -32,8 +33,7 @@ function board({ title, shell, load, draw, path, cards }) {
     const mine = ++turn, box = $('#board');
     box?.classList.add('updating');
     try {
-      const data = await load(opts);
-      if (mine === turn && $('#board')) render($('#board'), draw(data, opts));
+      await quick(`b:${location.pathname}${url()}`, () => load(opts), (data) => { if (mine === turn && $('#board')) render($('#board'), draw(data, opts)); });
     } catch (e) { if (mine === turn && $('#board')) render($('#board'), html`<p class="empty">${e.message} <button class="text-link" data-act="reload">Try again</button></p>`); }
     $('#board')?.classList.remove('updating');
   };

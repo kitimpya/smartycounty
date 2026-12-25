@@ -18,7 +18,7 @@ self.addEventListener('fetch', (e) => {
       const fresh = fetch(request).then(async (r) => { if (r.ok && !r.redirected) { await c.put(url.pathname, r.clone()); trim(PAGES, 40); } return r; });
       if (!old) return fresh;
       e.waitUntil(fresh.catch(() => {}));
-      return Promise.race([fresh, new Promise((r) => { setTimeout(r, 4000, old); })]).catch(() => old);
+      return Promise.race([fresh, new Promise((r) => { setTimeout(r, 1200, old); })]).catch(() => old);
     })());
     return;
   }

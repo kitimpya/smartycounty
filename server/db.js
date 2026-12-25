@@ -8,10 +8,15 @@ export const db = new pg.Pool({
   // With the certificate from Supabase's database settings, the connection is also checked against it.
   ssl: config.databaseSsl ? (config.databaseCa ? { ca: config.databaseCa } : { rejectUnauthorized: false }) : false,
   max: 10,
-  idleTimeoutMillis: 30000,
+  idleTimeoutMillis: 60000,
+  keepAlive: true,
   connectionTimeoutMillis: 10000,
 });
 db.on('error', (e) => console.error('database connection lost:', e.message));
+
+// Opening a connection takes several trips to the database, so a few always stay open and ready.
+const READY = 5, warm = () => Promise.all(Array.from({ length: READY }, () => db.query('select 1'))).catch(() => {});
+export function stayReady() { setInterval(() => { warm(); gameConfig(true).catch(() => {}); }, 20000).unref(); return warm(); }
 
 export const one = async (sql, params) => (await db.query(sql, params)).rows[0] ?? null;
 export const many = async (sql, params) => (await db.query(sql, params)).rows;

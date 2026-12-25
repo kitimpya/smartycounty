@@ -1,7 +1,7 @@
 import { db, one, many, tx, gameConfig } from '../db.js';
 import { profileFor, claimGuest, newCode, useCode, endSession, isAdmin, isAdminEmail, checkHuman, allow } from '../auth.js';
 import { json, fail, readJson } from './kit.js';
-import { countyBoard, playerBoard, streakBoard, hallOfFame, home, publicProfile, history, statsFor, clearBoards } from '../rankings.js';
+import { countyBoard, playerBoard, streakBoard, hallOfFame, home, publicProfile, findPlayer, profileDetails, history, statsFor, clearBoards } from '../rankings.js';
 import { dailyFor, nextQuestion, answerQuestion } from '../daily.js';
 import { createShare, getShare, SHARE_KINDS } from '../share.js';
 import { createChallenge } from '../game/lobby.js';
@@ -36,7 +36,39 @@ const PUBLIC = 'public, max-age=0, s-maxage=5'; // a CDN may hold it for 5 secon
 const me = async (ctx) => (ctx.user && await profileFor(ctx.user)) || fail(401, 'Create a profile first.');
 const active = async (ctx) => { const p = await me(ctx); return p.status === 'active' ? p : fail(403, 'Your account is suspended.'); };
 
-export const routes = {
+export // Points by day and by month, in Kenyan time, for the dashboard chart.
+async function activityOf(id) {
+  const sums = "coalesce(sum(e.points), 0)::int as points, count(e.id)::int as matches, (count(*) filter (where e.outcome = 'win'))::int as wins";
+  const [days, months] = await Promise.all([
+    many(`select d::date::text as at, ${sums} from generate_series((now() at time zone 'Africa/Nairobi')::date - 29, (now() at time zone 'Africa/Nairobi')::date, '1 day') d
+      left join scoring_events e on e.profile_id = $1 and not e.is_voided and (e.created_at at time zone 'Africa/Nairobi')::date = d::date group by d order by d`, [id]),
+    many(`select d::date::text as at, ${sums} from generate_series(date_trunc('month', now() at time zone 'Africa/Nairobi') - interval '6 months', date_trunc('month', now() at time zone 'Africa/Nairobi'), '1 month') d
+      left join scoring_events e on e.profile_id = $1 and not e.is_voided and date_trunc('month', e.created_at at time zone 'Africa/Nairobi') = d group by d order by d`, [id]),
+  ]);
+  return { days, months };
+}
+// Who is asking: their profile, numbers and settings. The dashboard passes in the details it has already asked for.
+async function aboutMe(ctx, details) {
+  if (!ctx.user) fail(401, 'Sign in first.');
+  let profile = await profileFor(ctx.user);
+  if (!profile && ctx.user.own && await claimGuest(ctx.user)) profile = await profileFor(ctx.user);
+  if (!profile) return { profile: null, anonymous: ctx.user.anonymous, email: ctx.user.email, admin: await isAdmin(ctx.user) };
+  if (!profile.welcomed_at && !ctx.user.anonymous && ctx.user.email) one('update profiles set welcomed_at = now() where id = $1 and welcomed_at is null returning id', [profile.id]).then((first) => first && welcome(ctx.user.email, profile.username, profile.id)).catch((e) => console.error('welcome email failed:', e.message));
+  const [social, stats, cfg, appeal, admin] = await Promise.all([
+    details ? details.then((d) => d._social.map(({ is_verified, ...x }) => ({ ...x, verified: is_verified }))) : many('select platform, handle, url, is_verified as verified, verification_code as code, verification_requested_at as requested from social_accounts where profile_id = $1 order by created_at', [profile.id]),
+    details ? details.then((d) => d.stats) : statsFor(profile.id, profile.county_id),
+    gameConfig(),
+    profile.status === 'active' ? null : one('select status, created_at from account_appeals where profile_id = $1 order by created_at desc limit 1', [profile.id]),
+    isAdmin(ctx.user),
+  ]);
+  const county = countyById(profile.county_id);
+  return {
+    profile: { id: profile.id, username: profile.username, avatar: profile.avatar, banner: profile.banner, role: profile.role_badge, showcase: profile.showcase, county: county.name, countyId: profile.county_id, countySlug: county.slug, website: profile.website, websitePaid: !!profile.website_paid_at, showSocial: profile.show_social, allowIndexing: profile.allow_indexing, status: profile.status, reason: profile.status_reason, since: profile.created_at },
+    social, stats, email: ctx.user.email, anonymous: ctx.user.anonymous, admin, appeal, countyChangeDays: cfg.county_change_days, websiteSales: !!config.paystackSecret,
+  };
+}
+
+const routes = {
   'GET /api/home': async () => [await home(), PUBLIC],
   'GET /api/leaderboard/counties': async ({ q }) => [await countyBoard(scopeOf(q.get('scope')), periodOf(q.get('period'))), PUBLIC],
   'GET /api/leaderboard/players': async ({ q }) => [await playerBoard({
@@ -66,8 +98,9 @@ export const routes = {
     return [{ ...c, overall: find(overall), categories: CATEGORIES.map(({ id }, i) => ({ category: id, rank: find(cats[i]).rank, points: find(cats[i]).points })), players: (await playerBoard({ county: c.id })).rows.slice(0, 10) }, PUBLIC];
   },
   'GET /api/player/:username': async ({ p }) => {
-    const { _id, ...profile } = await publicProfile(p.username) ?? fail(404, 'We could not find that player.');
-    return [{ ...profile, history: await history(_id), online: players.has(_id) }];
+    const found = await findPlayer(p.username) ?? fail(404, 'We could not find that player.');
+    const [{ _id, _social, ...profile }, past] = await Promise.all([profileDetails(found), history(found.id)]);
+    return [{ ...profile, history: past, online: players.has(_id) }];
   },
   'GET /api/player/:username/matches': async ({ p, q }) => {
     const { _id } = await publicProfile(p.username) ?? fail(404, 'We could not find that player.');
@@ -75,19 +108,15 @@ export const routes = {
   },
   'GET /api/result/:slug': async ({ p }) => [await getShare(p.slug) ?? fail(404, 'We could not find that result.')],
 
-  'GET /api/me': async (ctx) => {
-    if (!ctx.user) fail(401, 'Sign in first.');
-    let profile = await profileFor(ctx.user);
-    if (!profile && ctx.user.own && await claimGuest(ctx.user)) profile = await profileFor(ctx.user);
-    if (!profile) return [{ profile: null, anonymous: ctx.user.anonymous, email: ctx.user.email, admin: await isAdmin(ctx.user) }];
-    if (!profile.welcomed_at && !ctx.user.anonymous && ctx.user.email && await one('update profiles set welcomed_at = now() where id = $1 and welcomed_at is null returning id', [profile.id])) welcome(ctx.user.email, profile.username, profile.id);
-    const social = await many('select platform, handle, url, is_verified as verified, verification_code as code, verification_requested_at as requested from social_accounts where profile_id = $1', [profile.id]);
-    const cfg = await gameConfig();
-    const appeal = profile.status === 'active' ? null : await one('select status, created_at from account_appeals where profile_id = $1 order by created_at desc limit 1', [profile.id]);
-    return [{
-      profile: { id: profile.id, username: profile.username, avatar: profile.avatar, banner: profile.banner, role: profile.role_badge, showcase: profile.showcase, county: countyById(profile.county_id).name, countyId: profile.county_id, countySlug: countyById(profile.county_id).slug, website: profile.website, websitePaid: !!profile.website_paid_at, showSocial: profile.show_social, allowIndexing: profile.allow_indexing, status: profile.status, reason: profile.status_reason, since: profile.created_at },
-      social, stats: await statsFor(profile.id, profile.county_id), email: ctx.user.email, anonymous: ctx.user.anonymous, admin: await isAdmin(ctx.user), appeal, countyChangeDays: cfg.county_change_days, websiteSales: !!config.paystackSecret,
-    }];
+  'GET /api/me': async (ctx) => [await aboutMe(ctx)],
+  // Everything the dashboard shows, in one answer.
+  'GET /api/me/dash': async (ctx) => {
+    const p = ctx.user && await profileFor(ctx.user);
+    if (p?.status !== 'active') return [{ me: await aboutMe(ctx) }];
+    ctx.user.profile = p;
+    const details = profileDetails(p);
+    const [me, { _id, _social, ...player }, past, activity] = await Promise.all([aboutMe(ctx, details), details, history(p.id), activityOf(p.id)]);
+    return [{ me, player: { ...player, history: past, online: players.has(p.id) }, activity }];
   },
 
   // Log in, or make an account, with a code sent by email.
@@ -227,18 +256,7 @@ export const routes = {
     return [{ ok: true }];
   },
 
-  // Points by day and by month, in Kenyan time, for the dashboard chart.
-  'GET /api/me/activity': async (ctx) => {
-    const p = await me(ctx);
-    const sums = "coalesce(sum(e.points), 0)::int as points, count(e.id)::int as matches, (count(*) filter (where e.outcome = 'win'))::int as wins";
-    const [days, months] = await Promise.all([
-      many(`select d::date::text as at, ${sums} from generate_series((now() at time zone 'Africa/Nairobi')::date - 29, (now() at time zone 'Africa/Nairobi')::date, '1 day') d
-        left join scoring_events e on e.profile_id = $1 and not e.is_voided and (e.created_at at time zone 'Africa/Nairobi')::date = d::date group by d order by d`, [p.id]),
-      many(`select d::date::text as at, ${sums} from generate_series(date_trunc('month', now() at time zone 'Africa/Nairobi') - interval '6 months', date_trunc('month', now() at time zone 'Africa/Nairobi'), '1 month') d
-        left join scoring_events e on e.profile_id = $1 and not e.is_voided and date_trunc('month', e.created_at at time zone 'Africa/Nairobi') = d group by d order by d`, [p.id]),
-    ]);
-    return [{ days, months }];
-  },
+  'GET /api/me/activity': async (ctx) => [await activityOf((await me(ctx)).id)],
   // A guest is about to prove an email is theirs. Remember which profile to hand over when they do.
   'POST /api/me/claim': async (ctx) => {
     const p = await active(ctx), email = words((await readJson(ctx.req)).email, 254).toLowerCase();

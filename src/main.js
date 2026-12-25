@@ -1,5 +1,5 @@
 import { html, render, $, $$, toast, store, dialog } from './lib/dom.js';
-import { signOut, api } from './lib/net.js';
+import { signOut, api, hasSession } from './lib/net.js';
 import { connect, reconnect, listen, send } from './lib/live.js';
 import { state, prefs, loadMe } from './lib/state.js';
 import { categoryById } from '../shared/game.js';
@@ -39,7 +39,8 @@ let page = null, turn = 0;
 // A page left open since before an update loads itself again, but never during a match or while something is being filled in.
 const BUILT = /index-([\w-]+)\.js/.exec(import.meta.url)?.[1];
 let stale = false;
-function renew() { stale = false; try { if (sessionStorage.renewed === location.pathname + BUILT) return; sessionStorage.renewed = location.pathname + BUILT; } catch { return; } location.reload(); }
+// Says whether it is reloading. If it already tried here, the page simply opens as it is.
+function renew() { stale = false; try { if (sessionStorage.renewed === location.pathname + BUILT) return false; sessionStorage.renewed = location.pathname + BUILT; } catch { return false; } location.reload(); return true; }
 async function show(first) {
   const mine = ++turn;
   const path = location.pathname.replace(/\/+$/, '') || '/';
@@ -48,7 +49,7 @@ async function show(first) {
     for (const [re, load] of ROUTES) { const m = re.exec(path); if (m) { found = await load(); params = m.groups ?? {}; break; } }
   } catch { if (mine === turn) toast('That page did not load. Check your connection.', { label: 'Try again', run: () => location.reload() }); return; }
   if (mine !== turn) return;
-  if (stale && !first && path !== '/play') return renew();
+  if (stale && !first && path !== '/play' && renew()) return;
   if (path !== '/play') music(path === '/admin' ? null : /^\/(me|join|u\/|r\/)/.test(path) ? 'savanna' : 'anthem');
   page?.leave?.();
   page = found;
@@ -58,18 +59,20 @@ async function show(first) {
   document.body.classList.toggle('in-play', path === '/play');
   $$('#dock a').forEach((a) => (!a.dataset.act && (a.pathname === '/' ? path === '/' : path.startsWith(a.pathname)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   $$('#links a').forEach((a) => (!a.dataset.act && path.startsWith(a.pathname) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  // Never leaves the old page standing after a tap: if the new one needs a moment, it says so.
+  const before = main.firstElementChild, slow = first ? 0 : setTimeout(() => { if (mine === turn && main.firstElementChild === before) render(main, html`<div class="wrap page"><p class="loading" role="status">Loading</p></div>`); }, 120);
   try { await found.render(main, params, new URLSearchParams(location.search)); } catch (e) {
     if (mine !== turn) return;
     if (e.status === 404) return missing.render(main);
     console.error(e);
     render(main, html`<div class="narrow page stack"><h1>This page did not load</h1><p class="muted">${e.message}</p><div><button class="btn primary" data-act="reload">Try again</button></div></div>`);
-  }
+  } finally { clearTimeout(slow); }
 }
 
 // Fetches a page's code as soon as a finger lands on its link, so it opens the moment it lifts.
-const warm = (e) => { const a = e.target.closest?.('a[href]'); if (a?.origin === location.origin) for (const [re, load] of ROUTES) if (re.test(a.pathname)) { load().catch(() => {}); break; } };
+const warm = (e) => { const a = e.target.closest?.('a[href]'); if (a?.origin === location.origin) for (const [re, load] of ROUTES) if (re.test(a.pathname)) { load().then((x) => x.warm?.()).catch(() => {}); break; } };
 for (const e of ['pointerover', 'touchstart']) document.addEventListener(e, warm, { passive: true });
-(window.requestIdleCallback ?? ((f) => setTimeout(f, 2500)))(() => { if (!navigator.connection?.saveData) import('./pages/play.js').catch(() => {}); }, { timeout: 6000 });
+(window.requestIdleCallback ?? ((f) => setTimeout(f, 2500)))(() => { if (!navigator.connection?.saveData) { import('./pages/play.js').catch(() => {}); if (hasSession() && location.pathname !== '/me') loadMe().then((me) => me?.profile && import('./pages/me.js').then((x) => x.default.warm())).catch(() => {}); } }, { timeout: 6000 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 
 export function go(url, { replace } = {}) {

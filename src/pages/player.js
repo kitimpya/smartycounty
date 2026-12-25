@@ -1,5 +1,6 @@
 import { html, render, $, toast, reportBox } from '../lib/dom.js';
-import { api, cfg } from '../lib/net.js';
+import { api, cfg, hasSession } from '../lib/net.js';
+import { quick } from '../lib/saved.js';
 import { state, prefs, loadMe } from '../lib/state.js';
 import { copy } from '../lib/share.js';
 import { labelCells } from '../lib/dash.js';
@@ -11,17 +12,25 @@ import { shelf } from '../lib/wardrobe.js';
 import { bannerOf } from '../lib/banner.js';
 import { REPORT_PLAYER_REASONS } from '../../shared/game.js';
 
-let p, friend = false;
+let p, friend = false, turn = 0;
 const friendText = () => (friend ? 'Remove friend' : 'Add friend');
 const signedIn = ensurePlayer;
 
 export default {
   title: 'Player',
   async render(el, { username }) {
-    [p] = await Promise.all([api(`player/${encodeURIComponent(username)}`, { auth: false }), loadMe().catch(() => {})]);
+    const mineNow = ++turn, name = encodeURIComponent(username);
+    await quick(`u:${username.toLowerCase()}`, async () => {
+      const [player, , known] = await Promise.all([api(`player/${name}`, { auth: false }), loadMe().catch(() => {}), hasSession() ? api(`friends/${name}`).catch(() => null) : null]);
+      return { player, friend: known?.friend ?? false };
+    }, (d) => { if (mineNow === turn) this.paint(el, d); });
+  },
+  leave() { turn++; },
+  paint(el, d) {
+    p = d.player;
     document.title = `${p.username} from ${p.county} | County Battle`;
     const mine = state.me?.profile?.username === p.username;
-    friend = !mine && state.me?.profile ? (await api(`friends/${encodeURIComponent(p.username)}`).catch(() => ({}))).friend ?? false : false;
+    friend = !mine && d.friend;
     render(el, html`<div class="wrap page stack-l"><div class="banner ${bannerOf(p.banner)}"></div><div class="row between under-banner"><div class="who">${figure(p.avatar, 150)}<div><h1 style="overflow-wrap:anywhere">${p.username}</h1><p class="row" style="margin-top:8px"><a class="text-link with-flag" href="/county/${p.countySlug}">${flag(p.county)}${p.county}</a> ${verified(p.verified)} ${p.online ? html`<span class="tag good">Online now</span>` : ''}</p>
         ${followRow(p)}</div>${roleBadge(p.role, 132)}</div>
       <div class="row">${mine ? html`<a class="btn" href="/me">Edit my profile</a>` : html`${followButton(p)}<button class="btn ${p.social.length ? '' : 'primary'}" data-act="challenge">Challenge</button><button class="btn" data-act="friend" aria-pressed="${friend}">${friendText()}</button>`}<button class="btn" data-act="share">Share</button></div></div>

@@ -79,7 +79,7 @@ const failed = (e) => { if (alive) render(el, html`<div class="narrow page stack
 
 export default {
   title: 'Daily quiz',
-  async render(box) { el = box; alive = true; row = 0; await loadMe().catch(() => {}); await load(); },
+  async render(box) { el = box; alive = true; row = 0; await Promise.all([loadMe().catch(() => {}), load()]); },
   leave() { alive = false; clear(); },
   actions: {
     async start() { if (await ensurePlayer()) await next().catch(failed); },

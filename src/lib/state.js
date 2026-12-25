@@ -1,5 +1,6 @@
 import { api, hasSession } from './net.js';
 import { store } from './dom.js';
+import { saved } from './saved.js';
 import { countyById } from '../../shared/counties.js';
 import { categoryById, DIFFICULTIES } from '../../shared/game.js';
 
@@ -13,9 +14,11 @@ export const prefs = {
 export function loadMe(force) {
   if (force) state.loaded = null;
   state.loaded ??= (async () => {
-    state.me = null;
-    if (hasSession()) {
-      try { state.me = await api('me'); } catch (e) { if (e.status === 401 && store.get('account')) { store.set('account', null); return loadMe(true); } if (e.status !== 401) { state.loaded = null; throw e; } }
+    if (!hasSession()) state.me = null;
+    else {
+      // Shows your name and character straight away, then checks with the server.
+      if (!state.me && (state.me = saved('dash')?.data.me ?? null)) document.dispatchEvent(new Event('me'));
+      try { state.me = await api('me'); } catch (e) { if (e.status === 401) state.me = null; if (e.status === 401 && store.get('account')) { store.set('account', null); return loadMe(true); } if (e.status !== 401) { state.loaded = null; throw e; } }
       if (state.me?.profile) prefs.county = state.me.profile.countyId;
     }
     document.dispatchEvent(new Event('me'));

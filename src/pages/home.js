@@ -1,4 +1,5 @@
 import { html, render, $, $$, n, toast } from '../lib/dom.js';
+import { quick } from '../lib/saved.js';
 import { api } from '../lib/net.js';
 import { listen } from '../lib/live.js';
 import { ensurePlayer } from '../lib/guest.js';
@@ -32,7 +33,7 @@ async function refresh(el) {
   render($('#leader'), leader(prefs.category));
 }
 
-const daily = () => api('daily').then((d) => { if ($('#daily')) render($('#daily'), dailyCard(d)); }).catch(() => {});
+const daily = () => quick('daily', () => api('daily'), (d) => { if ($('#daily') && d.endsAt > Date.now()) render($('#daily'), dailyCard(d)); }).catch(() => {});
 
 async function begin() {
   if (!prefs.county) { $('#county').focus(); toast('Choose your county first.'); return null; }

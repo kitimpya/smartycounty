@@ -501,3 +501,35 @@ test('a question fits every screen, with every quick message in view', async ({ 
   await p.context().close();
   }
 });
+
+test('the dashboard opens at once, even while the server is slow', async ({ browser }) => {
+  const p = await visitor(browser, { ...devices['Pixel 5'] });
+  await p.goto(app.url);
+  await p.getByLabel('Your county').fill('Kwale'); await p.getByRole('option', { name: 'Kwale' }).click();
+  await p.getByRole('button', { name: 'Play a Stranger' }).click();
+  await expect(p.locator('.mid')).toContainText('Question 1 of 5', { timeout: 25000 });
+  await p.getByRole('button', { name: 'Leave match' }).click();
+  await p.locator('dialog button.danger, dialog button.primary').first().click().catch(() => {});
+  await p.waitForTimeout(800);
+  await p.goto(`${app.url}/me`);
+  await expect(p.locator('#panel')).toContainText('My points');
+  const name = await p.locator('.dash-me b').textContent();
+  await p.goto(`${app.url}/u/${name}`);
+  await expect(p.getByRole('link', { name: 'Edit my profile' })).toBeVisible();
+  await p.route('**/api/me*', async (r) => { await new Promise((f) => setTimeout(f, 3000)); await r.continue().catch(() => {}); });
+  await p.route('**/api/me/**', async (r) => { await new Promise((f) => setTimeout(f, 3000)); await r.continue().catch(() => {}); });
+  const ms = () => p.evaluate(() => new Promise((done) => { const t = performance.now(); [...document.querySelectorAll('a')].find((a) => a.textContent === 'Edit my profile').click(); const look = () => (document.querySelector('#panel')?.textContent.includes('My points') ? done(performance.now() - t) : requestAnimationFrame(look)); look(); }));
+  const took = await ms();
+  console.log('dashboard opened in', Math.round(took), 'ms');
+  expect(took).toBeLessThan(400);
+  // A change made while the fresh copy is still loading is not undone by it.
+  await p.unroute('**/api/me*');
+  await p.getByRole('button', { name: 'Settings' }).first().click();
+  await p.getByLabel('Username').fill('HarakaTena');
+  await p.locator('[data-submit=rename] button').click();
+  await expect(p.locator('.dash-me b')).toHaveText('HarakaTena', { timeout: 15000 });
+  await p.waitForTimeout(3500);
+  await expect(p.locator('.dash-me b')).toHaveText('HarakaTena');
+  expect(p.problems).toEqual([]);
+  await p.context().close();
+});

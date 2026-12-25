@@ -1,5 +1,6 @@
 // Sessions and requests. Guests use a random key kept in this browser. People who log in get a key from our server.
 import { store } from './dom.js';
+import { forget } from './saved.js';
 
 export const cfg = JSON.parse(document.getElementById('cfg')?.textContent || '{}');
 const account = () => store.get('account');
@@ -15,15 +16,18 @@ export function startSession() {
 // One step for new and returning players: we email a six-digit code.
 export const sendCode = (email, admin) => api('login/code', { method: 'POST', body: { email, admin }, auth: false });
 export async function useCode(email, code) { store.set('account', (await api('login', { method: 'POST', body: { email, code }, auth: false })).key); }
-export function signOut() { if (account()) api('logout', { method: 'POST', body: {} }).catch(() => {}); store.set('account', null); }
+export function signOut() { if (account()) api('logout', { method: 'POST', body: {} }).catch(() => {}); store.set('account', null); forget(); }
 
+export const changes = { n: 0 }; // goes up with every request that changes something
 export async function api(path, { method = 'GET', body, auth = true } = {}) {
+  if (method !== 'GET') changes.n++;
   const t = auth ? await token() : null;
   let r;
   try {
     r = await fetch('/api/' + path, { method, headers: { ...(t && { authorization: `Bearer ${t}` }), ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
   } catch { throw new Error('You seem to be offline. Check your connection and try again.'); }
   const data = await r.json().catch(() => ({}));
+  if (method !== 'GET') changes.n++;
   if (!r.ok) { const e = new Error(data.error || 'Something went wrong. Try again.'); e.status = r.status; throw e; }
   return data;
 }

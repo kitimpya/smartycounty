@@ -48,18 +48,20 @@ async function join(p, msg) {
   const { category, difficulty } = msg;
   if (!categoryById(category) || !DIFFICULTIES.includes(difficulty)) return problem(p, 'bad', 'Choose a category and a level.');
   if (!allow(`queue:${p.profile.id}`, 20, 60)) return problem(p, 'slow', 'You are doing that too quickly. Wait a moment.');
-  if (!free(p) || !(await eligible(p))) return;
-  const cfg = await gameConfig();
+  if (!free(p)) return;
+  const [ok, cfg, { n }, cat] = await Promise.all([
+    eligible(p), gameConfig(),
+    one(`select count(*)::int as n from match_players mp join matches m on m.id = mp.match_id
+     where mp.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and mp.created_at >= ${NAIROBI_DAY}`, [p.profile.id]),
+    one('select is_active from categories where id = $1', [category]),
+  ]);
+  if (!ok) return;
   if (cfg.matchmaking_open === false) return problem(p, 'closed', 'Matches are paused for maintenance. Please come back soon.');
   if (p.profile.queue_blocked_until > new Date()) {
     const mins = Math.ceil((p.profile.queue_blocked_until - Date.now()) / 60000);
     return problem(p, 'blocked', `You left several matches early. You can play again in ${mins} minute${mins === 1 ? '' : 's'}.`);
   }
-  const { n } = await one(
-    `select count(*)::int as n from match_players mp join matches m on m.id = mp.match_id
-     where mp.profile_id = $1 and m.mode = 'ranked' and m.status <> 'cancelled' and mp.created_at >= ${NAIROBI_DAY}`, [p.profile.id]);
   if (n >= cfg.daily_ranked_limit) return problem(p, 'limit', `You have played ${n} ranked matches today. That is the daily limit. You can still challenge friends.`);
-  const cat = await one('select is_active from categories where id = $1', [category]);
   if (!cat?.is_active) return problem(p, 'closed', 'That category is closed for now. Choose another one.');
   if (players.get(p.profile.id) !== p) return; // left while we were checking
 

@@ -1,5 +1,6 @@
 import { html, render, $, n, toast, confirmBox, dialog } from '../lib/dom.js';
-import { api, cfg, signOut } from '../lib/net.js';
+import { api, cfg, signOut, hasSession, changes } from '../lib/net.js';
+import { saved, keep, forget } from '../lib/saved.js';
 import { reconnect } from '../lib/live.js';
 import { state, prefs, loadMe } from '../lib/state.js';
 import { cardDialog, makeCard, copy } from '../lib/share.js';
@@ -98,13 +99,28 @@ function paint() {
   labelCells(panel);
   if (tab === 'overview') wireBars($('#chart-box'), chartRows(), 'points');
 }
-async function draw() {
+// Everything on this page comes in one answer. A tap that starts early and the page itself share the same one.
+let flight = null, on = false;
+const ask = () => { if (!flight || flight.n !== changes.n || Date.now() - flight.at > 4000) { const f = flight = { n: changes.n, at: Date.now() }; f.got = api('me/dash').then((d) => { if (d.player && f.n === changes.n) keep('dash', d); return d; }, (e) => { if (flight === f) flight = null; throw e; }); } return flight.got; };
+const use = (d) => { state.me = d.me; p = d.player; activity = d.activity; };
+const typing = () => el.contains(document.activeElement) && document.activeElement.matches('input,textarea,select');
+async function refresh({ quiet } = {}) {
+  const n = changes.n, d = await ask();
+  if (n !== changes.n) return refresh({ quiet }); // something was saved meanwhile, so this answer is already old
+  if (!d.me?.profile) { state.me = d.me; if (on) await go('/join', { replace: true }); return undefined; }
+  const same = p && JSON.stringify([state.me, p, activity]) === JSON.stringify([d.me, d.player, d.activity]);
+  use(d);
+  document.dispatchEvent(new Event('me'));
+  if (on && !(quiet && (same || typing()))) draw();
+  return undefined;
+}
+
+function draw() {
   const { profile, anonymous, appeal, websiteSales } = state.me;
   if (profile.status !== 'active') {
     render(el, html`<div class="narrow page stack-l"><section class="patch stack"><h1 style="font-size:1.8rem" class="error">Your account is ${profile.status}</h1><p>${profile.reason}</p>${appeal?.status === 'open' ? html`<p class="muted">We have your appeal and will reply here.</p>` : html`${appeal?.status === 'declined' ? html`<p class="muted">Your last appeal was declined. You can send another.</p>` : ''}<form class="stack" data-submit="appeal"><div class="field"><label for="message">Appeal this decision</label><textarea class="input" id="message" name="message" rows="4" required minlength="10" maxlength="2000" placeholder="Tell us what happened"></textarea></div><div><button class="btn primary">Send appeal</button></div></form>`}</section><div class="row">${anonymous ? '' : html`<button class="btn" data-act="out">Log out</button>`}<button class="btn danger" data-act="remove">Delete my account</button></div></div>`);
     return;
   }
-  [p, activity] = await Promise.all([api(`player/${encodeURIComponent(profile.username)}`), api('me/activity')]);
   const promo = anonymous ? html`<h3>Make your player profile</h3><p>Save your stats on every device. Free, takes 10 seconds.</p><a class="btn primary small" href="/join">Make my profile</a>`
     : !profile.websitePaid && websiteSales ? html`<h3>Show your website</h3><p>Put your business on your profile for Ksh ${WEBSITE_PRICE}, paid once.</p><button type="button" class="btn primary small" data-act="tab" data-id="links">Add website</button>` : '';
   render(el, dashFrame({ groups: TABS, tab, promo,
@@ -116,15 +132,18 @@ async function draw() {
 export default {
   title: 'My dashboard',
   async render(root, _, q) {
-    el = root;
-    await loadMe(true);
-    if (!state.me?.profile) return go('/join', { replace: true });
-    const reference = q.get('reference') ?? q.get('trxref');
+    el = root; on = true;
+    if (!hasSession()) return go('/join', { replace: true });
+    const reference = q.get('reference') ?? q.get('trxref'), last = saved('dash')?.data;
     tab = reference ? 'links' : 'overview';
-    await draw();
+    if (last) { use(last); draw(); }
+    const fresh = refresh({ quiet: !!last });
+    if (!last) await fresh; else fresh.catch((e) => { if (e.status === 401) { forget(); state.me = null; go('/join', { replace: true }); } });
     if (reference && $('#links-box')) finishPayment(reference).catch((e) => toast(e.message));
     return undefined;
   },
+  warm: () => { if (hasSession() && !(saved('dash')?.at > Date.now() - 20000)) ask().catch(() => {}); },
+  leave() { on = false; if (p && hasSession() && p.username === state.me?.profile?.username) keep('dash', { me: state.me, player: p, activity }); },
   actions: {
     ...lookActions,
     async tab(b) {
@@ -136,12 +155,12 @@ export default {
       return undefined;
     },
     range(b) { range = b.dataset.id; render($('#chart-box'), chartBox()); labelCells($('#chart-box')); wireBars($('#chart-box'), chartRows(), 'points'); $(`#chart-box [data-id=${range}]`).focus(); },
-    async rename(form) { await api('me', { method: 'PATCH', body: { username: form.username.value.trim() } }); await loadMe(true); await draw(); toast('Saved.'); },
+    async rename(form) { await api('me', { method: 'PATCH', body: { username: form.username.value.trim() } }); await refresh(); toast('Saved.'); },
     share: () => copy(`${cfg.url}/u/${state.me.profile.username}`),
     matchCard: (b) => cardDialog(() => api(`result/${b.dataset.slug}`)),
     card: (b) => cardDialog(makeCard(b.dataset.kind)),
     async catCard(b) { const r = await dialog(html`<form class="stack"><h2>Which card?</h2><button class="btn wide" value="category-rank">Category rank</button><button class="btn wide" value="category-streak">Category winning streak</button><button type="button" class="text-link" data-close>Cancel</button></form>`); if (r?.button) await cardDialog(makeCard(r.button, b.dataset.id)); },
-    async county() { const id = Number($('#change').value); if (id === state.me.profile.countyId) return toast('That is already your county.'); await api('me', { method: 'PATCH', body: { countyId: id } }); await loadMe(true); await draw(); return toast(`You now play for ${state.me.profile.county}.`); },
+    async county() { const id = Number($('#change').value); if (id === state.me.profile.countyId) return toast('That is already your county.'); await api('me', { method: 'PATCH', body: { countyId: id } }); await refresh(); return toast(`You now play for ${state.me.profile.county}.`); },
     async toggle(b) { const on = b.checked; try { await api('me', { method: 'PATCH', body: { [b.dataset.key]: on } }); } catch (e) { b.checked = !on; throw e; } toast('Saved.'); },
     async banner(b) { await api('me', { method: 'PATCH', body: { banner: b.dataset.id } }); state.me.profile.banner = b.dataset.id; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', x === b)); $('.dash-banner').className = `dash-banner ${bannerOf(b.dataset.id)}`; toast('Banner saved.'); },
     async addFriend(form) { const { username } = await api(`friends/${encodeURIComponent(form.friend.value.trim())}`, { method: 'PUT' }); await loadFriends(); paint(); toast(`${username} added.`); },
@@ -152,9 +171,9 @@ export default {
     async website(form) { await api('me', { method: 'PATCH', body: { website: form.website.value.trim() } }); await redrawLinks(); toast('Saved.'); },
     async buySite(form) { const { url } = await api('website/pay', { method: 'POST', body: { website: form.website.value } }); location.assign(url); },
     async verify(b) { await api('me/verify', { method: 'POST', body: {} }); b.disabled = true; b.textContent = 'Waiting for our check'; toast('Thank you. We will check your bio soon.'); },
-    async appeal(form) { await api('appeal', { method: 'POST', body: { message: form.message.value } }); await loadMe(true); await draw(); },
+    async appeal(form) { await api('appeal', { method: 'POST', body: { message: form.message.value } }); await refresh(); },
     async out() { signOut(); await loadMe(true); reconnect(); go('/'); },
-    async remove() { if (!(await confirmBox('Delete your account?', 'Your username, social link, email and shared results are removed for good. The points you earned stay with your county, without your name. This cannot be undone.', 'Delete my account', true))) return; await api('me', { method: 'DELETE' }); signOut(); await loadMe(true); reconnect(); await go('/'); toast('Your account has been deleted.'); },
+    async remove() { if (!(await confirmBox('Delete your account?', 'Your username, social link, email and shared results are removed for good. The points you earned stay with your county, without your name. This cannot be undone.', 'Delete my account', true))) return; await api('me', { method: 'DELETE' }); signOut(); forget(); await loadMe(true); reconnect(); await go('/'); toast('Your account has been deleted.'); },
     async page(b) { render($('#history'), historyTable(await api(`player/${encodeURIComponent(p.username)}/matches?page=${b.dataset.p}`), true)); labelCells($('#history')); },
   },
 };

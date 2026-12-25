@@ -8,13 +8,18 @@ const jwks = createRemoteJWKSet(new URL(`${config.supabaseUrl}/auth/v1/.well-kno
 // Guests hold a long random key made by their own browser. We only ever store its fingerprint.
 const GUEST = /^g\.[A-Za-z0-9_-]{43}$/, SESSION = /^a\.[A-Za-z0-9_-]{43}$/, STAY = "interval '90 days'";
 const fingerprint = (text) => createHash('sha256').update(text).digest('hex');
+const PROFILE = 'id, username, county_id, avatar, banner, role_badge, showcase, website, website_paid_at, welcomed_at, county_changed_at, show_social, allow_indexing, status, status_reason, queue_blocked_until, created_at';
 // Checks a guest key, one of our own login keys, or a Supabase access token. Returns { userId, guestKey, email, anonymous } or null.
 export async function verifyToken(token) {
   if (typeof token === 'string' && GUEST.test(token)) return { userId: null, guestKey: fingerprint(token), email: null, anonymous: true };
   if (typeof token === 'string' && SESSION.test(token)) {
-    const s = await one('select a.id, a.email, s.expires_at from private.login_sessions s join private.accounts a on a.id = s.account_id where s.token_hash = $1 and s.expires_at > now()', [fingerprint(token)]);
+    // The login, the player and the admin check in one trip to the database.
+    const s = await one(`select a.id as account_id, a.email, s.expires_at, exists(select 1 from private.admins x where x.auth_user_id = a.id) as admin, ${PROFILE.split(', ').map((c) => `p.${c}`).join(', ')}
+      from private.login_sessions s join private.accounts a on a.id = s.account_id left join profiles p on p.auth_user_id = a.id and p.status <> 'deleted' where s.token_hash = $1 and s.expires_at > now()`, [fingerprint(token)]);
     if (s && s.expires_at - Date.now() < 60 * 86400000) db.query(`update private.login_sessions set expires_at = now() + ${STAY} where token_hash = $1`, [fingerprint(token)]).catch(() => {});
-    return s && { userId: s.id, email: s.email, anonymous: false, own: true };
+    if (!s) return null;
+    const { account_id, email, expires_at, admin, ...profile } = s;
+    return { userId: account_id, email, anonymous: false, own: true, admin, profile: profile.id ? profile : null };
   }
   if (typeof token !== 'string' || token.length < 20 || token.length > 5000) return null;
   try {
@@ -34,8 +39,8 @@ async function askSupabase(token) {
   return { userId: u.id, email: u.email || null, anonymous: u.is_anonymous === true };
 }
 
-export const profileFor = (user) => one(
-  `select id, username, county_id, avatar, banner, role_badge, showcase, website, website_paid_at, welcomed_at, county_changed_at, show_social, allow_indexing, status, status_reason, queue_blocked_until, created_at
+export const profileFor = async (user) => user.profile ?? one(
+  `select ${PROFILE}
    from profiles where ${user.guestKey ? 'id = (select profile_id from private.guest_keys where key_hash = $1)' : 'auth_user_id = $1'} and status <> 'deleted'`, [user.guestKey ?? user.userId]);
 
 // Someone proved an email is theirs. If they asked for it while playing as a guest, that guest profile becomes theirs.
@@ -70,7 +75,7 @@ export const endSession = (token) => db.query('delete from private.login_session
 
 // Admins are the emails in ADMIN_EMAILS, once they log in with a code from their own inbox.
 export const isAdmin = async (user) =>
-  !!user && !user.anonymous && (user.own === true && config.adminEmails.includes(user.email)) || !!user && !user.anonymous && !!(await one('select 1 from private.admins where auth_user_id = $1', [user.userId]));
+  !!user && !user.anonymous && (user.own === true && config.adminEmails.includes(user.email)) || !!user && !user.anonymous && (user.admin ?? !!(await one('select 1 from private.admins where auth_user_id = $1', [user.userId])));
 
 // Whether a code for the admin page may be sent to this address.
 export const isAdminEmail = async (email) => config.adminEmails.includes(email)

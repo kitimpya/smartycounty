@@ -5,12 +5,12 @@ import { pipeline } from 'node:stream/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { db } from './db.js';
+import { db, stayReady } from './db.js';
 import { verifyToken, clientIp, allow } from './auth.js';
 import { attach, broadcast } from './game/hub.js';
 import { queue } from './game/lobby.js';
 import { live } from './game/match.js';
-import { dailyRanks } from './rankings.js';
+import { dailyRanks, keepBoards } from './rankings.js';
 import { handleApi } from './http/api.js';
 import './http/admin.js';
 import './http/pay.js';
@@ -62,7 +62,8 @@ async function handle(req, res) {
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     }
     if (!allow(`api:${ip}`, 600, 60)) return json(req, res, 429, { error: 'Too many requests. Wait a minute.' });
-    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    const open = path.startsWith('/api/leaderboard/') || path === '/api/home'; // the same for everyone, so no login check
+    const bearer = !open && /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
     const user = bearer ? await verifyToken(bearer) : null;
     return handleApi({ req, res, path, q: url.searchParams, ip, user });
   }
@@ -127,6 +128,8 @@ await db.query("update matches set status = 'cancelled', finalized_at = now() wh
 await db.query('delete from matchmaking_queue');
 await db.query('update active_sessions set disconnected_at = now() where disconnected_at is null');
 await dailyRanks();
+await stayReady();
+await keepBoards();
 setInterval(dailyRanks, 15 * 60000).unref();
 setInterval(() => {
   db.query("delete from active_sessions where connected_at < now() - interval '30 days'").catch(() => {});

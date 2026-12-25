@@ -8,18 +8,26 @@ import { earned } from '../shared/showcase.js';
 const cache = new Map();
 let version = 0;
 async function cached(key, make, ttl = 15000) {
-  const hit = cache.get(key);
-  if (hit && hit.version === version && Date.now() - hit.at < ttl) return hit.value;
+  const hit = cache.get(key), age = hit && Date.now() - hit.at;
+  if (hit?.version === version && age < ttl) return hit.value;
+  // A copy a little past its time still goes out at once, and the next one is fetched behind it.
+  if (hit?.version === version && hit.done && age < 120000) {
+    if (!hit.busy) { hit.busy = true; make().then((v) => { if (hit.version === version) cache.set(key, { value: Promise.resolve(v), version, at: Date.now(), done: true }); }, () => { hit.busy = false; }); }
+    return hit.value;
+  }
   const value = make();
   if (cache.size > 500) cache.clear();
-  cache.set(key, { value, version, at: Date.now() });
-  value.catch(() => cache.delete(key));
+  const entry = { value, version, at: Date.now() };
+  cache.set(key, entry);
+  value.then(() => { entry.done = true; }, () => { if (cache.get(key) === entry) cache.delete(key); });
   return value;
 }
 let pending = null;
 export function matchFinished() {
   pending ??= setTimeout(() => { pending = null; version++; broadcast({ t: 'scores' }); }, 1500);
 }
+// The front page and main rankings are always in memory, so no visitor waits for them.
+export function keepBoards() { const go = () => Promise.all([home(), streakBoard({}), hallOfFame()]).catch(() => {}); setInterval(go, 45000).unref(); return go(); }
 export const clearBoards = () => { version++; };
 
 const start = (period) => `date_trunc('${{ day: 'day', week: 'week', month: 'month' }[period]}', now() at time zone 'Africa/Nairobi') at time zone 'Africa/Nairobi'`;
@@ -118,15 +126,18 @@ const categoryLeaders = () => cached('leaders', async () => {
   return Object.fromEntries(CATEGORIES.map((c, i) => [c.id, boards[i][0].points ? { county: boards[i][0].name, points: boards[i][0].points } : null]));
 });
 
+export const findPlayer = (username) => one("select id, username, county_id, avatar, banner, role_badge, showcase, website, website_paid_at, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
 export async function publicProfile(username) {
-  const p = await one("select id, username, county_id, avatar, banner, role_badge, showcase, website, website_paid_at, show_social, allow_indexing, created_at from profiles where lower(username) = lower($1) and status = 'active'", [username]);
-  if (!p) return null;
+  const p = await findPlayer(username);
+  return p && profileDetails(p);
+}
+export async function profileDetails(p) {
   const [stats, cats, streaks, badges, social] = await Promise.all([
     statsFor(p.id, p.county_id),
     many('select category_id as id, points, matches, wins, losses, draws, correct from player_category_statistics where profile_id = $1', [p.id]),
     many('select scope, current, best from player_streaks where profile_id = $1', [p.id]),
     many('select a.id, a.name, a.description, a.threshold, pa.earned_at from player_achievements pa join achievements a on a.id = pa.achievement_id where pa.profile_id = $1 and a.is_active order by a.threshold', [p.id]),
-    many('select platform, handle, url, is_verified from social_accounts where profile_id = $1 order by created_at', [p.id]),
+    many('select platform, handle, url, is_verified, verification_code as code, verification_requested_at as requested from social_accounts where profile_id = $1 order by created_at', [p.id]),
   ]);
   const county = countyById(p.county_id);
   const points = { overall: stats.points, ...Object.fromEntries(cats.map((c) => [c.id, c.points])) };
@@ -138,7 +149,7 @@ export async function publicProfile(username) {
     verified: social.some((s) => s.is_verified),
     social: p.show_social ? social.map((s) => ({ platform: s.platform, url: s.url, verified: s.is_verified })) : [],
     website: p.website_paid_at ? p.website : null,
-    stats, categories: cats.map((c) => ({ ...c, ...rates(c) })), streaks, achievements: badges, _id: p.id,
+    stats, categories: cats.map((c) => ({ ...c, ...rates(c) })), streaks, achievements: badges, _id: p.id, _social: social,
   };
 }
 
