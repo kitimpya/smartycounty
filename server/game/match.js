@@ -252,6 +252,7 @@ export class Match {
       correct: r.correct, incorrect: r.incorrect, unanswered: r.unanswered,
       streak: r.streak_after, bestStreak: r.best_streak_after,
       nationalRank: ranked ? r.national_rank : null, countyRank: ranked ? r.county_rank : null, achievements: r.achievements,
+      points: ranked ? { overall: r.all_points, category: r.cat_points } : null,
       trophies: ranked ? [['overall', r.all_points], [this.categoryId, r.cat_points]].flatMap(([scope, now]) => TIERS.filter((t) => now >= need(scope, t) && now - r.answer_points - r.bonus_points < need(scope, t)).map((t) => `trophy/${scope}-${t}`)) : [],
     }));
     const slugs = await createMatchShares(this, list);

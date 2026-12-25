@@ -10,6 +10,9 @@ import { art, avatar, figure, flag, itemName } from '../lib/art.js';
 import { profileCard } from '../lib/banner.js';
 import { randomCharacter } from '../../shared/wardrobe.js';
 import { KEYS, extra } from '../lib/question.js';
+import { goalList } from '../lib/daily.js';
+import { ICONS } from '../lib/icons.js';
+import { progress } from '../../shared/showcase.js';
 import { CATEGORIES, categoryById, DIFFICULTIES, REACTIONS, REPORT_PLAYER_REASONS, REPORT_QUESTION_REASONS } from '../../shared/game.js';
 import '../styles/play.css';
 
@@ -120,6 +123,24 @@ const shareText = () => {
   if (r.outcome === 'win') return `I just beat ${o.county} ${r.score}–${o.score} on County Battle representing ${r.county}! Who can beat me? #CountyBattle`;
   return `I just played for ${r.county} on County Battle and scored ${r.score} points. Can your county do better? #CountyBattle`;
 };
+// One true reason to play again, and how near the next trophy is.
+const nudge = (r, ranked) => (!ranked ? 'A real player may be free now' : r.outcome === 'win' ? (r.streak > 1 ? `Keep your ${r.streak}-win streak going` : 'Win again to start a streak') : r.outcome === 'draw' ? 'Settle it with a win' : 'Win the next one back');
+function goalBox(r) {
+  if (!r.points) return '';
+  const near = [[result.category, categoryById(result.category).name, r.points.category], ['overall', 'All-round', r.points.overall]]
+    .map(([scope, name, have]) => ({ scope, name, have, ...progress(scope, have ?? 0) })).filter((g) => g.next).sort((a, b) => (a.target - a.have) - (b.target - b.have))[0];
+  if (!near) return '';
+  const gap = near.target - near.have;
+  return html`<div class="patch near">${art(`trophy/${near.scope}-${near.next}`, '', 58, 'locked')}<div><b>${n(gap)} more point${gap === 1 ? '' : 's'} to win this trophy</b><small class="muted">${near.name} ${near.next}</small><div class="meter"><i style="width:${Math.max(4, Math.round((near.have / near.target) * 100))}%"></i></div></div></div>`;
+}
+// Four other quizzes, one tap each.
+const others = () => CATEGORIES.filter((c) => c.id !== result.category).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, c]) => c);
+// Today's goals after a match. They count up as you play.
+const today = (id) => api('daily').then((d) => {
+  if (phase !== 'result' || result?.matchId !== id || !$('#today')) return;
+  const left = d.goals.filter((g) => g.have < g.need).length;
+  render($('#today'), html`<section class="patch stack"><h2>${left ? `${left} of today's goals left` : "All of today's goals done"}</h2>${goalList(d.goals)}${d.state === 'done' ? '' : html`<a class="btn wide" href="/daily">Play today's quiz</a>`}</section>`);
+}).catch(() => {});
 function finished() {
   enter('result');
   history.replaceState(null, '', '/play');
@@ -129,17 +150,20 @@ function finished() {
   render(el, html`<div class="narrow page stack-l" style="width:min(760px,100% - 28px)">
     <div><h1 class="verdict ${r.outcome}">${{ win: 'Victory', loss: 'Defeat', draw: 'Draw' }[r.outcome]}</h1><p class="muted" style="text-align:center">${why} ${categoryById(result.category).name}, ${result.difficulty === 'advanced' ? 'Advanced' : 'Standard'} ${ranked ? html`<span class="tag good">Ranked</span>` : practice ? '' : html`<span class="tag">Friendly, unranked</span>`}</p></div>
     <div class="hem"><div class="inner final"><div>${figure(r.avatar, 120)}<div class="n num">${r.score}</div><strong>${r.username}</strong><span class="muted with-flag">${flag(r.county)}${r.county}</span></div><span class="muted">to</span><div>${figure(o.avatar, 120)}<div class="n num">${o.score}</div><strong>${o.username}</strong><span class="muted with-flag">${practice ? '' : flag(o.county)}${o.county}</span></div></div></div>
-    <button class="btn primary big" data-act="card">Download Match Card</button>
+    <div class="stack next-up"><button class="btn primary big again" data-act="again">Play Another Game<small>${nudge(r, ranked)}</small></button>${goalBox(r)}<button class="btn wide" data-act="card">Download Match Card</button></div>
     ${r.achievements.length || r.trophies.length ? html`<div class="shelf" style="justify-content:center">${r.trophies.map((t) => html`<figure>${art(t, '', 128)}<figcaption>${itemName(t)}<small>New trophy</small></figcaption></figure>`)}${r.achievements.map((a) => html`<figure>${art(`medal/${a.id}`, '', 128)}<figcaption>${a.name}<small>New medal</small></figcaption></figure>`)}</div>` : ''}
     ${state.me?.anonymous ? profileCard(true) : ''}
     <div class="duo"><dl class="patch sum">${line('Correct answers', r.correct)}${line('Incorrect answers', r.incorrect)}${r.unanswered ? line('Not answered', r.unanswered) : ''}${line('Answer points', r.score)}${line(r.outcome === 'draw' ? 'Draw bonus' : 'Winning bonus', `+${r.bonus}`)}${line('Total points', r.total, 'total')}</dl>
       <dl class="patch sum">${ranked ? html`${line(`Points for ${r.county}`, `+${r.total}`, 'total')}${line('Winning streak', r.streak)}${line('Best streak', r.bestStreak)}${line('Your rank in Kenya', `#${n(r.nationalRank)}`)}${line(`${r.county} rank`, `#${n(r.countyRank)} of 47`)}${r.chase ? html`<p class="chase">${r.county} is only <b class="num">${n(r.chase.gap)}</b> point${r.chase.gap === 1 ? '' : 's'} behind ${r.chase.name}.</p>` : ''}` : practice ? html`<p class="muted">This match was unranked, so nothing was saved and no points were counted. Play a real person to score for ${r.county}.</p>` : html`<p class="muted">Friendly matches do not change points, streaks or leaderboards. Play a stranger to score for ${r.county}.</p>`}</dl></div>
+    <section class="patch stack"><h2>Try a different quiz</h2><div class="kinds pick">${others().map((c) => html`<button type="button" class="kind" data-act="jump" data-id="${c.id}">${ICONS[c.id]}${c.name}</button>`)}</div></section>
+    <div id="today"></div>
     <div class="stack"><button class="btn primary big" data-act="again">Play Another Stranger</button><button class="btn wide" data-act="friend">Play with a Friend</button>
-      <div class="actions"><button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>${practice ? 'Play Again' : 'Request Rematch'}</button><button class="btn" data-act="switch">Change Category</button>
+      <div class="actions">${practice ? '' : html`<button class="btn" data-act="rematch" id="rematch" ${result.canRematch ? '' : html`disabled`}>Request Rematch</button>`}<button class="btn" data-act="switch">Change Category</button>
       ${practice ? '' : html`<button class="btn" data-act="wa">Share on WhatsApp</button><button class="btn" data-act="x">Share on X</button>
       <button class="btn" data-act="streakCard">Download Winning Streak</button>
       <button class="btn" data-act="review">Review Answers</button><button class="btn" data-act="follow" data-name="${o.username}">Follow ${o.username}</button><button class="btn" data-act="addFriend" data-name="${o.username}">Add friend</button><button class="btn" data-act="reportPlayer">Report Player</button>`}</div></div>
     <div id="review"></div></div>`);
+  today(result.matchId);
   scrollTo(0, 0);
   play({ win: 'win', loss: 'lose', draw: 'draw' }[r.outcome]);
   // Trophies and medals from this match, once the result has sunk in.
@@ -251,6 +275,7 @@ export default {
     cancel: () => go('/'),
     switch: chooseCategory,
     again: () => search(want ?? prefs),
+    jump(b) { prefs.category = b.dataset.id; search({ category: b.dataset.id, difficulty: result?.difficulty ?? prefs.difficulty }); },
     answer(b) { const i = Number(b.dataset.i); if (phase !== 'question' || question.mine !== null) return; if (send({ t: 'answer', index: question.index, choice: i })) locked(i); else toast('You are offline. Reconnecting.'); },
     react(b) { send({ t: 'react', i: Number(b.dataset.i) }); status(0, b.textContent); },
     async quit() { if (await confirmBox('Leave this match?', 'Your opponent wins. You keep the points for the questions you have finished, but your streak ends.', 'Leave match', true)) send({ t: 'quit' }); },

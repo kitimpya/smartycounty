@@ -109,6 +109,11 @@ test('two strangers sign up, play and share', async ({ browser }) => {
   await a.getByRole('button', { name: 'Review Answers' }).click();
   await expect(a.locator('.review > li')).toHaveCount(5);
 
+  // What to do next comes straight after the score.
+  await expect(a.locator('.next-up button').first()).toContainText('Play Another Game');
+  await expect(a.locator('.near')).toContainText('to win this trophy');
+  await expect(a.locator('#today')).toContainText('Win 3 ranked matches');
+  await snap(a, 'result-next', true);
   for (const button of ['Download Match Card', 'Download Winning Streak']) {
     await a.getByRole('button', { name: button }).click();
     const box = a.locator('dialog');
@@ -278,7 +283,7 @@ test('with nobody free, a guest practises against the computer', async ({ browse
   const [card] = await Promise.all([p.waitForEvent('download'), p.locator('dialog').getByRole('button', { name: 'Download JPG' }).click()]);
   if (shots) await card.saveAs(`${shots}/practice-card.jpg`);
   await p.locator('dialog').getByRole('button', { name: 'Close' }).click();
-  await p.getByRole('button', { name: 'Play Again' }).click();
+  await p.getByRole('button', { name: 'Play Another Game' }).click();
   await expect(p.locator('.versus')).toContainText('Computer player', { timeout: 15000 });
   expect(p.problems.filter((x) => !/net::ERR|403/.test(x))).toEqual([]);
   await p.context().close();
